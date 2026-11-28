@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    permissions:
+      contents: read
+      packages: read
+    uses: cnewbywa/.github/.github/workflows/maven-ci.yml@main
+  codeql:
+    permissions:
+      contents: read
+      security-events: write
+    uses: cnewbywa/.github/.github/workflows/codeql.yml@main
+    with:
+      languages: '["java-kotlin","actions"]'
+  dependency-review:
+    uses: cnewbywa/.github/.github/workflows/dependency-review.yml@main

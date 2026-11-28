@@ -1,0 +1,28 @@
+version: "3"
+
+includes:
+  common:
+    taskfile: ../.github/taskfiles/common.yml
+    flatten: true
+  maven:
+    taskfile: ../.github/taskfiles/maven.yml
+    flatten: true
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  new:service:
+    desc: Create a service from the template (task new:service -- <name>)
+    cmds:
+      - scripts/new-service.sh {{.CLI_ARGS}}
+
+  image:
+    desc: Build a container image locally (task image -- <service> [jvm|native])
+    vars:
+      SERVICE: '{{index (splitArgs .CLI_ARGS) 0}}'
+      KIND: '{{if gt (len (splitArgs .CLI_ARGS)) 1}}{{index (splitArgs .CLI_ARGS) 1}}{{else}}jvm{{end}}'
+    cmds:
+      - docker build -f ../.github/docker/java-{{.KIND}}.Dockerfile --build-arg SERVICE={{.SERVICE}} -t {{.SERVICE}}:{{.KIND}} .

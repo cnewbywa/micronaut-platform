@@ -10,6 +10,28 @@ Architecture: [Micronaut plan](https://github.com/cnewbywa/platform-plans/blob/m
 
 See the [project overview](https://github.com/cnewbywa/.github) and the [plans](https://github.com/cnewbywa/platform-plans/blob/main/docs/plans/README.md).
 
+## Layout
+
+- `platform/`: Java parent, BOM and Micronaut parent.
+- `template/`: what `task new:service -- <name>` copies.
+- `services/`: one folder per service; `hello-service` is the placeholder that proves the pipeline.
+
+## Build
+
+Needs the [`.github`](https://github.com/cnewbywa/.github) clone next to this one; run its setup first.
+
+```bash
+task test
+```
+
+```bash
+task native
+```
+
+```bash
+task image -- hello-service native
+```
+
 ## Licence
 
 [Apache License 2.0](LICENSE)
