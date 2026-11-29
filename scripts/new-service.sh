@@ -16,4 +16,10 @@ while IFS= read -r -d '' dir; do
 done < <(find "services/$name" -type d -name __PACKAGE__ -print0)
 find "services/$name" -type f -exec sed -i "s/__NAME__/$name/g; s/__PACKAGE__/$package/g" {} +
 sed -i "s|^\( *\)<!-- services:.*|\1<module>services/$name</module>\n&|" pom.xml
+# Line lengths depend on the name, so format the result.
+./mvnw -q -ntp -pl "services/$name" -am spotless:apply || {
+  echo "created services/$name, but formatting failed; fix the error, then run:" >&2
+  echo "  ./mvnw -pl services/$name -am spotless:apply" >&2
+  exit 1
+}
 echo "created services/$name"
