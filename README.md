@@ -32,6 +32,12 @@ task native
 task image -- hello-service native
 ```
 
+## Pull requests
+
+Every change reaches `main` through a pull request. It must pass the build and tests with the
+SonarQube Cloud quality gate, CodeQL, the secret and workflow checks, and dependency review.
+Add the `native` label to also build and smoke-test the native images.
+
 ## Licence
 
 [Apache License 2.0](LICENSE)
