@@ -6,11 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
+  repo:
+    uses: cnewbywa/.github/.github/workflows/repo-checks.yml@main
+  dependency-submission:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: cnewbywa/.github/.github/workflows/maven-dependencies.yml@main
   test:
     permissions:
       contents: read
       packages: read
     uses: cnewbywa/.github/.github/workflows/maven-ci.yml@main
+    with:
+      sonar-project-key: cnewbywa_micronaut-platform
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
   codeql:
     permissions:
       contents: read
