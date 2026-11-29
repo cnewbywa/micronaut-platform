@@ -1,0 +1,16 @@
+name: Publish libraries
+# The platform parents and BOM, to GitHub Packages. Run by hand or on a platform tag.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["platform-v*", "platform@*"]
+permissions:
+  contents: read
+jobs:
+  maven:
+    permissions:
+      contents: read
+      packages: write
+    uses: cnewbywa/.github/.github/workflows/maven-publish.yml@main
+    with:
+      modules: platform/platform-java-parent,platform/platform-bom,platform/platform-micronaut-parent

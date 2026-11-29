@@ -7,6 +7,9 @@ includes:
   maven:
     taskfile: ../.github/taskfiles/maven.yml
     flatten: true
+  stack:
+    taskfile: ../.github/taskfiles/stack.yml
+    flatten: true
 
 tasks:
   default:
