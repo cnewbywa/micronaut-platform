@@ -34,9 +34,17 @@ class NativeSmokeIT {
       var base = URI.create("http://localhost:" + port);
       assertThat(await(client, base.resolve("/health"), process)).contains("UP");
       assertThat(await(client, base.resolve("/hello"), process)).contains("__NAME__");
+      assertThat(runHealthcheck(port)).isZero();
     } finally {
       process.destroy();
     }
+  }
+
+  private static int runHealthcheck(int port) throws IOException, InterruptedException {
+    var builder =
+        new ProcessBuilder(System.getProperty("native.binary"), "--healthcheck").inheritIO();
+    builder.environment().put("MICRONAUT_SERVER_PORT", Integer.toString(port));
+    return builder.start().waitFor();
   }
 
   private static String await(HttpClient client, URI uri, Process process)
