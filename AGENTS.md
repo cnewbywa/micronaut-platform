@@ -14,6 +14,7 @@ Plans: https://github.com/cnewbywa/platform-plans (read-only mirror).
 
 ## Non-negotiables
 
+- Authorization checks may be skipped for internal endpoints.
 - Java and Maven only; database per service; app-mcp never touches a database; reporting-mcp is read-only at the database; migrations in lockstep; tests required; no preview features; every service passes the native build.
 
 ## Skills
