@@ -15,6 +15,7 @@ import java.util.UUID;
 /**
  * Records a domain event in the service's own database, in the same transaction as the change that
  * caused it. A relay (Debezium, once the broker exists) publishes the rows; until then they wait.
+ * Nothing prunes the table yet: retention and erasure come with the relay.
  */
 @Singleton
 public class OutboxPublisher {

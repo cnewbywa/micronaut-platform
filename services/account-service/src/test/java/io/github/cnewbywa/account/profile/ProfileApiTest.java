@@ -118,6 +118,7 @@ class ProfileApiTest implements TestPropertyProvider {
     assertThat(updated.displayName()).isEqualTo("Bob B");
     assertThat(updated.language()).isEqualTo("fi");
     assertThat(updated.visibility()).isEqualTo("private");
+    assertThat(outboxEvents(updated.id(), "user-registered")).isEqualTo(1);
     assertThat(outboxEvents(updated.id(), "profile-updated")).isEqualTo(1);
 
     var reread = profile(send("GET", "/api/accounts/me", token, null));
@@ -127,14 +128,23 @@ class ProfileApiTest implements TestPropertyProvider {
   }
 
   @Test
-  @DisplayName("two first sign-ins at once make one profile and one event")
+  @DisplayName("four first sign-ins at once make one profile and one event")
   void concurrentFirstSignIn() throws Exception {
     var token = identity.token(UUID.randomUUID(), "gina", "user");
+    var ready = new java.util.concurrent.CountDownLatch(4);
+    var go = new java.util.concurrent.CountDownLatch(1);
     try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
       var calls = new java.util.ArrayList<java.util.concurrent.Future<HttpResponse<String>>>();
       for (int i = 0; i < 4; i++) {
-        calls.add(pool.submit(() -> send("GET", "/api/accounts/me", token, null)));
+        calls.add(
+            pool.submit(() -> {
+              ready.countDown();
+              go.await();
+              return send("GET", "/api/accounts/me", token, null);
+            }));
       }
+      ready.await();
+      go.countDown();
       var ids = new java.util.HashSet<UUID>();
       for (var call : calls) {
         var response = call.get();
@@ -150,6 +160,7 @@ class ProfileApiTest implements TestPropertyProvider {
   @DisplayName("rejects invalid input with 400")
   void invalid() throws Exception {
     var token = identity.token(UUID.randomUUID(), "carol", "user");
+    var before = profile(send("GET", "/api/accounts/me", token, null));
     var invalid =
         new ProfileUpdate[] {
           new ProfileUpdate("", "", "en", "UTC", "public"),
@@ -165,6 +176,23 @@ class ProfileApiTest implements TestPropertyProvider {
           .as(body.toString())
           .isEqualTo(400);
     }
+
+    assertThat(profile(send("GET", "/api/accounts/me", token, null))).isEqualTo(before);
+    assertThat(outboxEvents(before.id(), "profile-updated")).isZero();
+  }
+
+  @Test
+  @DisplayName("accepts the longest name and bio, and a missing bio")
+  void limits() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "hugo", "user");
+    var longest = new ProfileUpdate("x".repeat(50), "y".repeat(280), "sv", "UTC", "public");
+    var noBio =
+        Map.of("displayName", "Hugo", "language", "en", "timeZone", "UTC", "visibility", "public");
+
+    var saved = profile(send("PUT", "/api/accounts/me", token, longest));
+    assertThat(saved.displayName()).hasSize(50);
+    assertThat(saved.bio()).hasSize(280);
+    assertThat(profile(send("PUT", "/api/accounts/me", token, noBio)).bio()).isNull();
   }
 
   @Test
@@ -175,6 +203,37 @@ class ProfileApiTest implements TestPropertyProvider {
 
     assertThat(send("GET", "/api/accounts/me", first, null).statusCode()).isEqualTo(200);
     assertThat(send("GET", "/api/accounts/me", second, null).statusCode()).isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName(
+      "changing a profile whose handle someone else has taken gives 409 and stores nothing")
+  void handleTakenOnUpdate() throws Exception {
+    var owner = identity.token(UUID.randomUUID(), "ines", "user");
+    var subject = UUID.randomUUID();
+    var other = identity.token(subject, "Ines", "user");
+    var body = new ProfileUpdate("Ines 2", "", "en", "UTC", "public");
+
+    assertThat(send("GET", "/api/accounts/me", owner, null).statusCode()).isEqualTo(200);
+    assertThat(send("PUT", "/api/accounts/me", other, body).statusCode()).isEqualTo(409);
+
+    assertThat(profileRows(subject)).isZero();
+  }
+
+  private int profileRows(UUID subject) throws SQLException {
+    try (var connection =
+            DriverManager.getConnection(
+                database.get("datasources.default.url"),
+                database.get("datasources.default.username"),
+                database.get("datasources.default.password"));
+        var statement =
+            connection.prepareStatement("select count(*) from account_profile where subject = ?")) {
+      statement.setObject(1, subject);
+      try (var rows = statement.executeQuery()) {
+        rows.next();
+        return rows.getInt(1);
+      }
+    }
   }
 
   @Test

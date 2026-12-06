@@ -84,13 +84,26 @@ class OutboxPublisherTest implements TestPropertyProvider {
     }
   }
 
+  private int rows() throws SQLException {
+    try (var c = connect();
+        var statement = c.createStatement();
+        var result = statement.executeQuery("select count(*) from platform_outbox")) {
+      result.next();
+      return result.getInt(1);
+    }
+  }
+
   @Test
-  @DisplayName("a payload the database refuses is reported as a failure to write")
-  void databaseRefusesPayload() {
+  @DisplayName("a payload the database refuses is reported as a failure to write, nothing stored")
+  void databaseRefusesPayload() throws SQLException {
+    var before = rows();
+
     // JSON allows U+0000 in a string; jsonb does not.
     assertThatThrownBy(() -> writer.writePayload(new Created("a\u0000b")))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("could not write the outbox row");
+
+    assertThat(rows()).isEqualTo(before);
   }
 
   @Test
@@ -119,9 +132,13 @@ class OutboxPublisherTest implements TestPropertyProvider {
 
   @Test
   @DisplayName("a payload that cannot be written as JSON is reported, nothing is stored")
-  void unserializablePayload() {
+  void unserializablePayload() throws SQLException {
+    var before = rows();
+
     assertThatThrownBy(() -> writer.writePayload(new Object()))
         .isInstanceOf(java.io.UncheckedIOException.class);
+
+    assertThat(rows()).isEqualTo(before);
   }
 
   @Test
