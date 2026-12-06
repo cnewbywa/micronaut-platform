@@ -38,10 +38,7 @@ public class ProfileService {
     var inserted = profiles.insertIfAbsent(id, subject, handle, handle, "en", "UTC", now);
     if (inserted == 1) {
       outbox.publish(
-          AGGREGATE,
-          id,
-          "user-registered",
-          new ProfileEvents.UserRegistered(id, handle, "en", now));
+          AGGREGATE, id, "user-registered", new ProfileEvents.UserRegistered(id, "en", now));
     }
     return profiles.findBySubject(subject).orElseThrow(() -> new HandleTakenException(handle));
   }
@@ -68,8 +65,7 @@ public class ProfileService {
         AGGREGATE,
         current.id(),
         "profile-updated",
-        new ProfileEvents.ProfileUpdated(
-            current.id(), update.displayName().strip(), update.visibility(), now));
+        new ProfileEvents.ProfileUpdated(current.id(), update.visibility(), now));
     return profiles.findBySubject(subject).orElseThrow();
   }
 }

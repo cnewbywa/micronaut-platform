@@ -95,6 +95,40 @@ class ProfileApiTest implements TestPropertyProvider {
     }
   }
 
+  private String outboxPayloads(UUID aggregate) throws SQLException {
+    try (var connection =
+            DriverManager.getConnection(
+                database.get("datasources.default.url"),
+                database.get("datasources.default.username"),
+                database.get("datasources.default.password"));
+        var statement =
+            connection.prepareStatement(
+                "select coalesce(string_agg(payload::text, ' '), '') from platform_outbox"
+                    + " where aggregate_id = ?")) {
+      statement.setObject(1, aggregate);
+      try (var rows = statement.executeQuery()) {
+        rows.next();
+        return rows.getString(1);
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("events carry no handle, name or bio")
+  void eventsHoldNoPersonalData() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "Petra", "user");
+    var body = new ProfileUpdate("Petra Example", "About Petra", "en", "UTC", "public");
+
+    var saved = profile(send("PUT", "/api/accounts/me", token, body));
+
+    var payloads = outboxPayloads(saved.id());
+    assertThat(payloads).contains(saved.id().toString());
+    assertThat(payloads.toLowerCase(java.util.Locale.ROOT))
+        .doesNotContain("petra")
+        .doesNotContain("example")
+        .doesNotContain("about");
+  }
+
   @Test
   @DisplayName("creates the profile on first sign-in, once, and records the event")
   void firstSignIn() throws Exception {
