@@ -17,7 +17,7 @@ jobs:
         with:
           persist-credentials: false
       - id: list
-        run: echo "list=$(find services -mindepth 1 -maxdepth 1 -type d ! -name 'spike-*' -printf '%f\n' | sort | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+        run: echo "list=$(find services -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
   image:
     needs: services
     strategy:

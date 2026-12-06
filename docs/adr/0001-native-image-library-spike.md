@@ -1,12 +1,12 @@
 # 1. Native-image spike on the risky libraries
 
-Status: accepted (phase 1). Code: `services/spike-service` (not published as an image).
+Status: accepted (phase 1). The spike code is kept, unmerged, on the branch `spike/native-libs` (commit `c7e30a4`); it is not part of `main`.
 
 ## Context
 
 Every service must pass the native build. The plans name the libraries most likely to break it. This
 spike exercises each one the way a service will, on the JVM and as a native binary, against real
-infrastructure: PostgreSQL 18.7 (Compose), Kafka 4.4.0, ClickHouse 26.8, OpenFGA 1.23.0.
+infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose), Kafka 4.4.0, ClickHouse 26.8, OpenFGA 1.23.0.
 `GET /spike` runs one probe per library; `POST /mcp` serves an MCP tool.
 
 ## Result
@@ -47,6 +47,9 @@ infrastructure: PostgreSQL 18.7 (Compose), Kafka 4.4.0, ClickHouse 26.8, OpenFGA
 
 ## Consequences
 
-Services with a database use `micronaut-flyway`, never the raw Flyway API. The services that talk
-to ClickHouse or Kafka share one convergence block, which belongs in `platform-bom`. The spike
-module is deleted once these decisions are reflected in the platform parent and the template.
+Services with a database use `micronaut-flyway`, never the raw Flyway API. Services that talk to
+both Kafka and ClickHouse get the `lz4-java` and `zstd-jni` versions from `platform-bom`.
+
+The spike put a Postgres datasource, ClickHouse access and an MCP endpoint in one module only to
+test libraries. Do not copy that: app-mcp never touches a database and reporting-mcp is read-only at
+the database, so each MCP service keeps its own, narrower dependencies.
