@@ -31,7 +31,8 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
    `opentelemetry-exporter-sender-jdk`, set `otel.exporter.otlp.protocol=http/protobuf`. This keeps
    `kotlin-stdlib` (banned) out. Collector endpoint port is 4318, not 4317.
 3. **Jackson Databind is banned only as a direct dependency.** The MCP server module fails to start
-   without it, so it may come in transitively (the plans were updated to say so). The Enforcer rule
+   without it, and so does Flyway (its configuration copy needs Databind 3; the spike first looked as
+   if Flyway ran without it only because the MCP module had already brought it in), so it may come in transitively (the plans were updated to say so). The Enforcer rule
    now sits beside the Reactor rule with `searchTransitive=false`; `kotlin-stdlib` stays banned
    transitively.
 4. **Native build settings for the platform parent:**
@@ -42,10 +43,23 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
      `logback.xml` and exit at startup with no message; do not add one. (The core starter keeps its own `resource-config.json`, in its own folder, listing
      `logback.xml` and `platform-logback.xml`; JSON logging also needs a reflection entry for logback's
      `JsonEncoder`. Without those the native binary logs nothing.)
+   - `micronaut-flyway` registers migrations for the native image from the build-time system
+     property `flyway.locations` only (default `classpath:db/migration`); the per-datasource
+     `locations` setting is not read, so a location left out is silently missing at runtime
+     ("Unable to scan location"). The data starter sets
+     `-Dflyway.locations=classpath:db/platform,classpath:db/migration` in its `native-image.properties`.
 5. **Dependency convergence:** pin `lz4-java` 1.11.4 and `zstd-jni` 1.5.7-23 (without the ClickHouse
    `cloud` classifier) when Kafka and ClickHouse are used together.
-6. **Datasources:** set `datasources.default.initialization-fail-timeout=-1` and gate the JDBC health
-   indicator, or a service without a reachable database never starts.
+6. **Datasources:** the spike had no migrations, so a datasource could start without a database if
+   `datasources.default.initialization-fail-timeout=-1` was set and the JDBC health indicator was
+   gated. A service that runs Flyway at startup (every service with a database) cannot start without
+   one, so it keeps the default: it fails to start and the orchestrator restarts it. Do not set the
+   timeout for those services.
+7. **Platform and service migrations share one history table.** Platform migrations are `V0.x`
+   (the outbox is `V0.1`), service migrations start at `V1`. A platform migration added later is
+   lower than versions an existing database has already applied, so services set
+   `flyway.datasources.default.out-of-order=true`. Every service lists `classpath:db/platform`
+   before its own location; the outbox writer says so when the table is missing.
 
 ## Consequences
 

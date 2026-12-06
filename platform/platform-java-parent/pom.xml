@@ -38,8 +38,9 @@
     <app.phase>none</app.phase>
     <exec.mainClass/>
     <jacoco.minimum.coverage>0.80</jacoco.minimum.coverage>
-    <!-- Keep in step with the JaCoCo excludes below: entry points hold no logic. -->
-    <sonar.coverage.exclusions>**/Application.java</sonar.coverage.exclusions>
+    <!-- Entry points hold no logic (keep in step with the JaCoCo excludes below); platform-test is
+         test support that other modules' tests exercise, so it has no tests of its own. -->
+    <sonar.coverage.exclusions>**/Application.java,**/io/github/cnewbywa/platform/test/**</sonar.coverage.exclusions>
 
     <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
     <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>

@@ -13,4 +13,4 @@ jobs:
       packages: write
     uses: cnewbywa/.github/.github/workflows/maven-publish.yml@main
     with:
-      modules: platform/platform-java-parent,platform/platform-bom,platform/platform-micronaut-parent,platform/platform-starter-core
+      modules: platform/platform-java-parent,platform/platform-bom,platform/platform-micronaut-parent,platform/platform-starter-core,platform/platform-test,platform/platform-starter-security,platform/platform-starter-data
