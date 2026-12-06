@@ -1,0 +1,7 @@
+[
+  {
+    "name": "ch.qos.logback.classic.encoder.JsonEncoder",
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true
+  }
+]

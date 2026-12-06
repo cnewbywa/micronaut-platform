@@ -39,7 +39,9 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
      Netty 4.2 prints `UnsupportedFeatureError: Arena.ofShared` when an event loop thread ends.
    - A legacy `resource-config.json` that includes `logback.xml`, `application.properties` and
      `db/migration/**`. A `reachability-metadata.json` placed next to it made the image lose
-     `logback.xml` and exit at startup with no message; do not add one.
+     `logback.xml` and exit at startup with no message; do not add one. (The core starter keeps its own `resource-config.json`, in its own folder, listing
+     `logback.xml` and `platform-logback.xml`; JSON logging also needs a reflection entry for logback's
+     `JsonEncoder`. Without those the native binary logs nothing.)
 5. **Dependency convergence:** pin `lz4-java` 1.11.4 and `zstd-jni` 1.5.7-23 (without the ClickHouse
    `cloud` classifier) when Kafka and ClickHouse are used together.
 6. **Datasources:** set `datasources.default.initialization-fail-timeout=-1` and gate the JDBC health
