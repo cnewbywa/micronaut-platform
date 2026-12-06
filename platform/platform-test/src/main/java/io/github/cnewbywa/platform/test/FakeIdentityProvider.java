@@ -19,6 +19,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Stands in for Keycloak: publishes a JWKS and signs RS256 access tokens shaped like Keycloak's
@@ -77,16 +78,33 @@ public final class FakeIdentityProvider implements AutoCloseable {
       String tokenIssuer,
       Instant expires,
       String... roles) {
-    var claims =
+    return build(subject.toString(), username, audience, tokenIssuer, expires, roles);
+  }
+
+  /** A valid token whose subject is any text, or whose username is missing. */
+  public String malformed(String subject, @Nullable String username) {
+    return build(subject, username, AUDIENCE, issuer, Instant.now().plusSeconds(300));
+  }
+
+  private String build(
+      String subject,
+      @Nullable String username,
+      String audience,
+      String tokenIssuer,
+      Instant expires,
+      String... roles) {
+    var builder =
         new JWTClaimsSet.Builder()
-            .subject(subject.toString())
+            .subject(subject)
             .issuer(tokenIssuer)
             .audience(audience)
             .issueTime(new Date())
             .expirationTime(Date.from(expires))
-            .claim("preferred_username", username)
-            .claim("realm_access", Map.of("roles", List.of(roles)))
-            .build();
+            .claim("realm_access", Map.of("roles", List.of(roles)));
+    if (username != null) {
+      builder.claim("preferred_username", username);
+    }
+    var claims = builder.build();
     try {
       var jwt =
           new SignedJWT(

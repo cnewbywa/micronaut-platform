@@ -19,9 +19,13 @@ public final class SharedPostgres {
 
   /** Datasource properties pointing at a new, empty database. */
   public static Map<String, String> newDatabase(String name) {
+    if (!name.matches("[a-z][a-z0-9_]{0,62}")) {
+      throw new IllegalArgumentException("not a plain lower-case database name: " + name);
+    }
     try (var connection = CONTAINER.createConnection("");
         var statement = connection.createStatement()) {
-      statement.execute("create database \"" + name.replace("\"", "") + "\"");
+      // An identifier cannot be a bind parameter; the name was checked above.
+      statement.execute("create database " + name); // NOSONAR
     } catch (java.sql.SQLException e) {
       throw new IllegalStateException("could not create database " + name, e);
     }

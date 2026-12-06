@@ -133,6 +133,26 @@ class ProfileApiTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName("a handle that someone else has taken gives 409")
+  void handleTaken() throws Exception {
+    var first = identity.token(UUID.randomUUID(), "erin", "user");
+    var second = identity.token(UUID.randomUUID(), "Erin", "user");
+
+    assertThat(send("GET", "/api/accounts/me", first, null).statusCode()).isEqualTo(200);
+    assertThat(send("GET", "/api/accounts/me", second, null).statusCode()).isEqualTo(409);
+  }
+
+  @Test
+  @DisplayName("a token without a usable subject or username gives 401")
+  void unusableToken() throws Exception {
+    var notAUuid = identity.malformed("not-a-uuid", "frank");
+    var noUsername = identity.malformed(UUID.randomUUID().toString(), null);
+
+    assertThat(send("GET", "/api/accounts/me", notAUuid, null).statusCode()).isEqualTo(401);
+    assertThat(send("GET", "/api/accounts/me", noUsername, null).statusCode()).isEqualTo(401);
+  }
+
+  @Test
   @DisplayName("requires a token; health stays open")
   void security() throws Exception {
     assertThat(send("GET", "/api/accounts/me", null, null).statusCode()).isEqualTo(401);

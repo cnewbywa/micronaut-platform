@@ -32,6 +32,11 @@ class OutboxPublisherTest implements TestPropertyProvider {
     @Inject OutboxPublisher outbox;
 
     @Transactional
+    void writePayload(Object payload) {
+      outbox.publish("account", Uuid7.next(), "user-registered", payload);
+    }
+
+    @Transactional
     UUID write(UUID aggregate, boolean fail) {
       outbox.publish("account", aggregate, "user-registered", new Created("anne"));
       if (fail) {
@@ -76,6 +81,22 @@ class OutboxPublisherTest implements TestPropertyProvider {
       assertThat(rows.getBoolean(3)).isTrue();
       assertThat(rows.getBoolean(4)).isTrue();
     }
+  }
+
+  @Test
+  @DisplayName("a payload the database refuses is reported as a failure to write")
+  void databaseRefusesPayload() {
+    // JSON allows U+0000 in a string; jsonb does not.
+    assertThatThrownBy(() -> writer.writePayload(new Created("a\u0000b")))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("could not write the outbox row");
+  }
+
+  @Test
+  @DisplayName("a payload that cannot be written as JSON is reported, nothing is stored")
+  void unserializablePayload() {
+    assertThatThrownBy(() -> writer.writePayload(new Object()))
+        .isInstanceOf(java.io.UncheckedIOException.class);
   }
 
   @Test
