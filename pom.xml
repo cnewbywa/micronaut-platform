@@ -14,6 +14,7 @@
     <module>platform/platform-java-parent</module>
     <module>platform/platform-bom</module>
     <module>platform/platform-micronaut-parent</module>
+    <module>platform/platform-starter-core</module>
     <module>services/hello-service</module>
     <!-- services: new-service.sh adds modules above this line -->
   </modules>

@@ -1,0 +1,8 @@
+{
+  "resources": {
+    "includes": [
+      { "pattern": "\\Qplatform-logback.xml\\E" },
+      { "pattern": "\\Qlogback.xml\\E" }
+    ]
+  }
+}

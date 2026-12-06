@@ -1,0 +1,12 @@
+<included>
+  <!-- One JSON object per line, with the request id from the logging context. -->
+  <appender name="PLATFORM_JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+      <withFormattedMessage>true</withFormattedMessage>
+      <withMessage>false</withMessage>
+    </encoder>
+  </appender>
+  <root level="info">
+    <appender-ref ref="PLATFORM_JSON"/>
+  </root>
+</included>

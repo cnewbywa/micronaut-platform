@@ -22,6 +22,10 @@
 
   <dependencies>
     <dependency>
+      <groupId>io.github.cnewbywa.platform</groupId>
+      <artifactId>platform-starter-core</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.micronaut</groupId>
       <artifactId>micronaut-http-server-netty</artifactId>
     </dependency>
