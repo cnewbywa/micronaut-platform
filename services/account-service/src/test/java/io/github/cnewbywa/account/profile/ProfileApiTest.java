@@ -56,14 +56,16 @@ class ProfileApiTest implements TestPropertyProvider {
   private HttpResponse<String> send(
       String method, String path, @Nullable String token, @Nullable Object body)
       throws IOException, InterruptedException {
+    return sendRaw(method, path, token, body == null ? null : json.writeValueAsString(body));
+  }
+
+  private HttpResponse<String> sendRaw(
+      String method, String path, @Nullable String token, @Nullable String text)
+      throws IOException, InterruptedException {
     var request =
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getPort() + path))
             .header("Content-Type", "application/json")
-            .method(
-                method,
-                body == null
-                    ? BodyPublishers.noBody()
-                    : BodyPublishers.ofString(json.writeValueAsString(body)));
+            .method(method, text == null ? BodyPublishers.noBody() : BodyPublishers.ofString(text));
     if (token != null) {
       request.header("Authorization", "Bearer " + token);
     }
@@ -179,6 +181,46 @@ class ProfileApiTest implements TestPropertyProvider {
 
     assertThat(profile(send("GET", "/api/accounts/me", token, null))).isEqualTo(before);
     assertThat(outboxEvents(before.id(), "profile-updated")).isZero();
+  }
+
+  @Test
+  @DisplayName("rejects bodies that are incomplete, null, blank, too long or not JSON")
+  void malformed() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "dora", "user");
+    var before = profile(send("GET", "/api/accounts/me", token, null));
+    var ok = "\"language\":\"en\",\"timeZone\":\"UTC\",\"visibility\":\"public\"";
+    var bodies =
+        new String[] {
+          "{}",
+          "{\"displayName\":\"Dora\"}",
+          "{\"displayName\":null," + ok + "}",
+          "{\"displayName\":\"   \"," + ok + "}",
+          "{\"displayName\":\"Dora\",\"language\":\"en\",\"timeZone\":\""
+              + "z".repeat(65)
+              + "\",\"visibility\":\"public\"}",
+          "{\"displayName\":",
+          "not json",
+        };
+
+    for (var body : bodies) {
+      assertThat(sendRaw("PUT", "/api/accounts/me", token, body).statusCode())
+          .as(body)
+          .isEqualTo(400);
+    }
+
+    assertThat(profile(send("GET", "/api/accounts/me", token, null))).isEqualTo(before);
+  }
+
+  @Test
+  @DisplayName("strips surrounding whitespace from the display name before storing it")
+  void stripsName() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "olga", "user");
+    var body = new ProfileUpdate("  Olga  ", "", "en", "UTC", "public");
+
+    assertThat(profile(send("PUT", "/api/accounts/me", token, body)).displayName())
+        .isEqualTo("Olga");
+    assertThat(profile(send("GET", "/api/accounts/me", token, null)).displayName())
+        .isEqualTo("Olga");
   }
 
   @Test
