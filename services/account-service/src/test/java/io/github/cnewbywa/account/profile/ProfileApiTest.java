@@ -1,0 +1,141 @@
+package io.github.cnewbywa.account.profile;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.cnewbywa.platform.test.FakeIdentityProvider;
+import io.github.cnewbywa.platform.test.SharedPostgres;
+import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.serde.ObjectMapper;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import io.micronaut.test.support.TestPropertyProvider;
+import jakarta.inject.Inject;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+@MicronautTest(transactional = false)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ProfileApiTest implements TestPropertyProvider {
+
+  private final FakeIdentityProvider identity = new FakeIdentityProvider();
+  private final HttpClient http = HttpClient.newHttpClient();
+  private Map<String, String> database = Map.of();
+
+  @Inject EmbeddedServer server;
+  @Inject ObjectMapper json;
+
+  @Override
+  public Map<String, String> getProperties() {
+    database = SharedPostgres.newDatabase("account_test");
+    var all = new HashMap<>(database);
+    all.putAll(identity.properties());
+    return all;
+  }
+
+  @AfterAll
+  void stop() {
+    http.close();
+    identity.close();
+  }
+
+  private HttpResponse<String> send(
+      String method, String path, @Nullable String token, @Nullable Object body)
+      throws IOException, InterruptedException {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getPort() + path))
+            .header("Content-Type", "application/json")
+            .method(
+                method,
+                body == null
+                    ? BodyPublishers.noBody()
+                    : BodyPublishers.ofString(json.writeValueAsString(body)));
+    if (token != null) {
+      request.header("Authorization", "Bearer " + token);
+    }
+    return http.send(request.build(), BodyHandlers.ofString());
+  }
+
+  private ProfileResponse profile(HttpResponse<String> response) throws IOException {
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    return Objects.requireNonNull(json.readValue(response.body(), ProfileResponse.class));
+  }
+
+  private int outboxEvents(UUID aggregate, String type) throws SQLException {
+    try (var connection =
+            DriverManager.getConnection(
+                database.get("datasources.default.url"),
+                database.get("datasources.default.username"),
+                database.get("datasources.default.password"));
+        var statement =
+            connection.prepareStatement(
+                "select count(*) from platform_outbox where aggregate_id = ? and event_type = ?")) {
+      statement.setObject(1, aggregate);
+      statement.setString(2, type);
+      try (var rows = statement.executeQuery()) {
+        rows.next();
+        return rows.getInt(1);
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("creates the profile on first sign-in, once, and records the event")
+  void firstSignIn() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "Anne", "user");
+
+    var first = profile(send("GET", "/api/accounts/me", token, null));
+    var second = profile(send("GET", "/api/accounts/me", token, null));
+
+    assertThat(first.handle()).isEqualTo("anne");
+    assertThat(first.language()).isEqualTo("en");
+    assertThat(second.id()).isEqualTo(first.id());
+    assertThat(outboxEvents(first.id(), "user-registered")).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("changes the profile and records the event")
+  void update() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "bob", "user");
+    var body = new ProfileUpdate("Bob B", "Hello", "fi", "Europe/Helsinki", "private");
+
+    var updated = profile(send("PUT", "/api/accounts/me", token, body));
+
+    assertThat(updated.displayName()).isEqualTo("Bob B");
+    assertThat(updated.language()).isEqualTo("fi");
+    assertThat(updated.visibility()).isEqualTo("private");
+    assertThat(outboxEvents(updated.id(), "profile-updated")).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("rejects invalid input with 400")
+  void invalid() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "carol", "user");
+    var bad = new ProfileUpdate("", "", "de", "Europe/Helsinki", "public");
+    var zone = new ProfileUpdate("Carol", "", "en", "Mars/Base", "public");
+
+    assertThat(send("PUT", "/api/accounts/me", token, bad).statusCode()).isEqualTo(400);
+    assertThat(send("PUT", "/api/accounts/me", token, zone).statusCode()).isEqualTo(400);
+  }
+
+  @Test
+  @DisplayName("requires a token; health stays open")
+  void security() throws Exception {
+    assertThat(send("GET", "/api/accounts/me", null, null).statusCode()).isEqualTo(401);
+    assertThat(send("GET", "/health", null, null).statusCode()).isEqualTo(200);
+  }
+}

@@ -43,6 +43,11 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
      `logback.xml` and exit at startup with no message; do not add one. (The core starter keeps its own `resource-config.json`, in its own folder, listing
      `logback.xml` and `platform-logback.xml`; JSON logging also needs a reflection entry for logback's
      `JsonEncoder`. Without those the native binary logs nothing.)
+   - `micronaut-flyway` registers migrations for the native image from the build-time system
+     property `flyway.locations` only (default `classpath:db/migration`); the per-datasource
+     `locations` setting is not read, so a location left out is silently missing at runtime
+     ("Unable to scan location"). The data starter sets
+     `-Dflyway.locations=classpath:db/platform,classpath:db/migration` in its `native-image.properties`.
 5. **Dependency convergence:** pin `lz4-java` 1.11.4 and `zstd-jni` 1.5.7-23 (without the ClickHouse
    `cloud` classifier) when Kafka and ClickHouse are used together.
 6. **Datasources:** set `datasources.default.initialization-fail-timeout=-1` and gate the JDBC health

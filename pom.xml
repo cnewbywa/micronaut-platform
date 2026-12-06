@@ -19,6 +19,7 @@
     <module>platform/platform-starter-data</module>
     <module>platform/platform-test</module>
     <module>services/hello-service</module>
+    <module>services/account-service</module>
     <!-- services: new-service.sh adds modules above this line -->
   </modules>
 

@@ -1,0 +1,3 @@
+<configuration>
+  <include resource="platform-logback.xml"/>
+</configuration>

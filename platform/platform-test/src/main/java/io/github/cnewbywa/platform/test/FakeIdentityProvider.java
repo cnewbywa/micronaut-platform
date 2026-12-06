@@ -58,7 +58,7 @@ public final class FakeIdentityProvider implements AutoCloseable {
   /** Properties that make a service trust this provider. */
   public Map<String, String> properties() {
     return Map.of(
-        "micronaut.security.token.jwt.signatures.jwks.test.url",
+        "micronaut.security.token.jwt.signatures.jwks.keycloak.url",
             "http://127.0.0.1:" + server.getAddress().getPort() + "/jwks",
         "micronaut.security.token.jwt.claims-validators.issuer", issuer,
         "micronaut.security.token.jwt.claims-validators.audience", AUDIENCE);
