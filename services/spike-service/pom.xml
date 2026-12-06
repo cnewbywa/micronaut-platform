@@ -17,9 +17,6 @@
     <app.phase>package</app.phase>
     <!-- Services ship as images, not as Maven artifacts. -->
     <maven.deploy.skip>true</maven.deploy.skip>
-    <!-- Spike only. The MCP server module needs Jackson Databind 3 (it fails to start without it),
-         which the Jackson ban forbids; convergence problems were resolved in the pom. -->
-    <enforcer.skip>true</enforcer.skip>
     <jacoco.minimum.coverage>0.00</jacoco.minimum.coverage>
     <exec.mainClass>io.github.cnewbywa.spike.Application</exec.mainClass>
   </properties>

@@ -30,10 +30,10 @@ infrastructure: PostgreSQL 18.7 (Compose), Kafka 4.4.0, ClickHouse 26.8, OpenFGA
 2. **OpenTelemetry: OTLP over HTTP/protobuf.** Exclude `opentelemetry-exporter-sender-okhttp`, add
    `opentelemetry-exporter-sender-jdk`, set `otel.exporter.otlp.protocol=http/protobuf`. This keeps
    `kotlin-stdlib` (banned) out. Collector endpoint port is 4318, not 4317.
-3. **MCP services need an exception to the Jackson Databind ban.** The MCP server module fails to
-   start without it (its schema validator and JSON mapper use Jackson 3). The spike module skips the
-   enforcer; the platform parent needs a deliberate way to allow it for the two MCP services only.
-   Open for the plan owner.
+3. **Jackson Databind is banned only as a direct dependency.** The MCP server module fails to start
+   without it, so it may come in transitively (the plans were updated to say so). The Enforcer rule
+   now sits beside the Reactor rule with `searchTransitive=false`; `kotlin-stdlib` stays banned
+   transitively.
 4. **Native build settings for the platform parent:**
    - `-H:+SharedArenaSupport` (via `META-INF/native-image/.../native-image.properties`). Without it
      Netty 4.2 prints `UnsupportedFeatureError: Arena.ofShared` when an event loop thread ends.

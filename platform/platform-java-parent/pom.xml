@@ -142,18 +142,19 @@
                   <excludes>
                     <exclude>org.jetbrains.kotlin:kotlin-stdlib*</exclude>
                     <exclude>org.projectlombok:lombok</exclude>
-                    <exclude>com.fasterxml.jackson.core:jackson-databind:*:*:compile</exclude>
-                    <exclude>com.fasterxml.jackson.core:jackson-databind:*:*:runtime</exclude>
-                    <exclude>tools.jackson.core:jackson-databind:*:*:compile</exclude>
-                    <exclude>tools.jackson.core:jackson-databind:*:*:runtime</exclude>
                   </excludes>
                 </bannedDependencies>
-                <!-- Frameworks may bring Reactor in; service code may not depend on it. -->
+                <!-- Frameworks may bring Reactor and Jackson Databind in (Micronaut MCP needs the latter);
+                     service code may not depend on them directly. -->
                 <bannedDependencies>
                   <searchTransitive>false</searchTransitive>
                   <excludes>
                     <exclude>io.projectreactor*:*:*:*:compile</exclude>
                     <exclude>io.projectreactor*:*:*:*:runtime</exclude>
+                    <exclude>com.fasterxml.jackson.core:jackson-databind:*:*:compile</exclude>
+                    <exclude>com.fasterxml.jackson.core:jackson-databind:*:*:runtime</exclude>
+                    <exclude>tools.jackson.core:jackson-databind:*:*:compile</exclude>
+                    <exclude>tools.jackson.core:jackson-databind:*:*:runtime</exclude>
                   </excludes>
                 </bannedDependencies>
               </rules>
