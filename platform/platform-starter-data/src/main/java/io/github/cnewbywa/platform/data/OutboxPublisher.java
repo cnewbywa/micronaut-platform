@@ -19,6 +19,9 @@ import java.util.UUID;
 @Singleton
 public class OutboxPublisher {
 
+  /** PostgreSQL: undefined_table. */
+  private static final String MISSING_TABLE = "42P01";
+
   private static final String INSERT =
       "insert into platform_outbox (id, aggregate_type, aggregate_id, event_type, payload, created_at)"
           + " values (?, ?, ?, ?, cast(? as jsonb), ?)";
@@ -44,6 +47,10 @@ public class OutboxPublisher {
       statement.executeUpdate();
       return id;
     } catch (SQLException e) {
+      if (MISSING_TABLE.equals(e.getSQLState())) {
+        throw new IllegalStateException(
+            "platform_outbox does not exist: add classpath:db/platform to the Flyway locations", e);
+      }
       throw new IllegalStateException("could not write the outbox row", e);
     } catch (IOException e) {
       throw new UncheckedIOException(e);

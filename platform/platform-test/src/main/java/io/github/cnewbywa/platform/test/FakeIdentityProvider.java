@@ -28,15 +28,14 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FakeIdentityProvider implements AutoCloseable {
 
-  /** The audience services check for. */
-  public static final String AUDIENCE = "account-service";
-
   private final RSAKey key;
   private final HttpServer server;
   private final String issuer;
+  private final String audience;
 
-  /** Starts the key server on a free local port. */
-  public FakeIdentityProvider() {
+  /** Starts the key server on a free local port; tokens are for the given service. */
+  public FakeIdentityProvider(String audience) {
+    this.audience = audience;
     try {
       key = new RSAKeyGenerator(2048).keyID("test-key").generate();
       server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -56,18 +55,23 @@ public final class FakeIdentityProvider implements AutoCloseable {
     }
   }
 
+  /** The audience this provider issues tokens for. */
+  public String audience() {
+    return audience;
+  }
+
   /** Properties that make a service trust this provider. */
   public Map<String, String> properties() {
     return Map.of(
         "micronaut.security.token.jwt.signatures.jwks.keycloak.url",
             "http://127.0.0.1:" + server.getAddress().getPort() + "/jwks",
         "micronaut.security.token.jwt.claims-validators.issuer", issuer,
-        "micronaut.security.token.jwt.claims-validators.audience", AUDIENCE);
+        "micronaut.security.token.jwt.claims-validators.audience", audience);
   }
 
   /** A valid access token for a user. */
   public String token(UUID subject, String username, String... roles) {
-    return sign(subject, username, AUDIENCE, issuer, Instant.now().plusSeconds(300), roles);
+    return sign(subject, username, audience, issuer, Instant.now().plusSeconds(300), roles);
   }
 
   /** A token with chosen audience, issuer and expiry, for negative tests. */
@@ -83,7 +87,7 @@ public final class FakeIdentityProvider implements AutoCloseable {
 
   /** A valid token whose subject is any text, or whose username is missing. */
   public String malformed(String subject, @Nullable String username) {
-    return build(subject, username, AUDIENCE, issuer, Instant.now().plusSeconds(300));
+    return build(subject, username, audience, issuer, Instant.now().plusSeconds(300));
   }
 
   private String build(

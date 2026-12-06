@@ -31,14 +31,24 @@ class ProfileController {
 
   @Get
   ProfileResponse me(Authentication authentication) {
-    return ProfileResponse.of(
-        service.currentOrCreate(subject(authentication), handle(authentication)));
+    try {
+      return ProfileResponse.of(
+          service.currentOrCreate(subject(authentication), handle(authentication)));
+    } catch (HandleTakenException e) {
+      throw new HttpStatusException(HttpStatus.CONFLICT, e.detail());
+    }
   }
 
   @Put
   ProfileResponse update(Authentication authentication, @Valid @Body ProfileUpdate update) {
-    return ProfileResponse.of(
-        service.update(subject(authentication), handle(authentication), update));
+    try {
+      return ProfileResponse.of(
+          service.update(subject(authentication), handle(authentication), update));
+    } catch (HandleTakenException e) {
+      throw new HttpStatusException(HttpStatus.CONFLICT, e.detail());
+    } catch (InvalidProfileException e) {
+      throw new HttpStatusException(HttpStatus.BAD_REQUEST, e.detail());
+    }
   }
 
   private static UUID subject(Authentication authentication) {

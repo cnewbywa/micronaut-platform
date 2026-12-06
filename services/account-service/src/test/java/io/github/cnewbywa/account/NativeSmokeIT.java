@@ -36,7 +36,7 @@ class NativeSmokeIT {
       port = socket.getLocalPort();
     }
     var database = SharedPostgres.newDatabase("account_native");
-    try (var identity = new FakeIdentityProvider();
+    try (var identity = new FakeIdentityProvider("account-service");
         var client = HttpClient.newHttpClient()) {
       var builder = new ProcessBuilder(System.getProperty("native.binary")).inheritIO();
       var env = builder.environment();

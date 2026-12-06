@@ -50,8 +50,16 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
      `-Dflyway.locations=classpath:db/platform,classpath:db/migration` in its `native-image.properties`.
 5. **Dependency convergence:** pin `lz4-java` 1.11.4 and `zstd-jni` 1.5.7-23 (without the ClickHouse
    `cloud` classifier) when Kafka and ClickHouse are used together.
-6. **Datasources:** set `datasources.default.initialization-fail-timeout=-1` and gate the JDBC health
-   indicator, or a service without a reachable database never starts.
+6. **Datasources:** the spike had no migrations, so a datasource could start without a database if
+   `datasources.default.initialization-fail-timeout=-1` was set and the JDBC health indicator was
+   gated. A service that runs Flyway at startup (every service with a database) cannot start without
+   one, so it keeps the default: it fails to start and the orchestrator restarts it. Do not set the
+   timeout for those services.
+7. **Platform and service migrations share one history table.** Platform migrations are `V0.x`
+   (the outbox is `V0.1`), service migrations start at `V1`. A platform migration added later is
+   lower than versions an existing database has already applied, so services set
+   `flyway.datasources.default.out-of-order=true`. Every service lists `classpath:db/platform`
+   before its own location; the outbox writer says so when the table is missing.
 
 ## Consequences
 

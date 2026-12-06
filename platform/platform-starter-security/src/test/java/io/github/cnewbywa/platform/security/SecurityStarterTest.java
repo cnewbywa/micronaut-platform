@@ -29,7 +29,7 @@ import org.junit.jupiter.api.TestInstance;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SecurityStarterTest implements TestPropertyProvider {
 
-  private static final FakeIdentityProvider IDP = new FakeIdentityProvider();
+  private static final FakeIdentityProvider IDP = new FakeIdentityProvider("account-service");
 
   @Controller("/secure")
   static class SecureController {
@@ -93,7 +93,7 @@ class SecurityStarterTest implements TestPropertyProvider {
         IDP.sign(
             UUID.randomUUID(),
             "anne",
-            FakeIdentityProvider.AUDIENCE,
+            IDP.audience(),
             "http://evil.example/realms/x",
             Instant.now().plusSeconds(60));
 
@@ -105,13 +105,47 @@ class SecurityStarterTest implements TestPropertyProvider {
   void expired() throws Exception {
     var token =
         IDP.sign(
-            UUID.randomUUID(),
-            "anne",
-            FakeIdentityProvider.AUDIENCE,
-            issuerOf(),
-            Instant.now().minusSeconds(60));
+            UUID.randomUUID(), "anne", IDP.audience(), issuerOf(), Instant.now().minusSeconds(60));
 
     assertThat(get("/secure/me", token).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  @DisplayName("a token signed with another key is 401")
+  void wrongKey() throws Exception {
+    try (var other = new FakeIdentityProvider("account-service")) {
+      // Same key id, different key: only the signature check can reject it.
+      var token = other.sign(UUID.randomUUID(), "anne", other.audience(), issuerOf(), later());
+
+      assertThat(get("/secure/me", token).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName("a token whose payload was changed after signing is 401")
+  void tampered() throws Exception {
+    var genuine = IDP.token(UUID.randomUUID(), "anne").split("\\.");
+    var other = IDP.token(UUID.randomUUID(), "mallory", "app-admin").split("\\.");
+
+    var token = genuine[0] + "." + other[1] + "." + genuine[2];
+
+    assertThat(get("/secure/admin", token).statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  @DisplayName("an unsigned token (alg none) is 401")
+  void unsigned() throws Exception {
+    var payload = IDP.token(UUID.randomUUID(), "root", "app-admin").split("\\.")[1];
+    var header =
+        java.util.Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString("{\"alg\":\"none\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+    assertThat(get("/secure/admin", header + "." + payload + ".").statusCode()).isEqualTo(401);
+  }
+
+  private static Instant later() {
+    return Instant.now().plusSeconds(60);
   }
 
   @Test

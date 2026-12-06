@@ -47,6 +47,7 @@ class OutboxPublisherTest implements TestPropertyProvider {
   }
 
   @Inject Writer writer;
+  @Inject OutboxPublisher outbox;
   private Map<String, String> database = Map.of();
 
   @Override
@@ -90,6 +91,30 @@ class OutboxPublisherTest implements TestPropertyProvider {
     assertThatThrownBy(() -> writer.writePayload(new Created("a\u0000b")))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("could not write the outbox row");
+  }
+
+  @Test
+  @DisplayName("publishing outside a transaction is refused")
+  void needsATransaction() {
+    assertThatThrownBy(
+            () -> outbox.publish("account", Uuid7.next(), "user-registered", new Created("x")))
+        .isInstanceOf(io.micronaut.data.connection.exceptions.NoConnectionException.class);
+  }
+
+  @Test
+  @DisplayName("a missing platform migration is reported with the fix")
+  void missingTable() throws SQLException {
+    try (var c = connect();
+        var statement = c.createStatement()) {
+      statement.execute("alter table platform_outbox rename to platform_outbox_away");
+      try {
+        assertThatThrownBy(() -> writer.writePayload(new Created("x")))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("classpath:db/platform");
+      } finally {
+        statement.execute("alter table platform_outbox_away rename to platform_outbox");
+      }
+    }
   }
 
   @Test

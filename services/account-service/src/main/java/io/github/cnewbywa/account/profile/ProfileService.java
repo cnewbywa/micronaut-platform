@@ -2,8 +2,6 @@ package io.github.cnewbywa.account.profile;
 
 import io.github.cnewbywa.platform.data.OutboxPublisher;
 import io.github.cnewbywa.platform.data.Uuid7;
-import io.micronaut.http.HttpStatus;
-import io.micronaut.http.exceptions.HttpStatusException;
 import jakarta.inject.Singleton;
 import jakarta.transaction.Transactional;
 import java.time.DateTimeException;
@@ -45,10 +43,7 @@ public class ProfileService {
           "user-registered",
           new ProfileEvents.UserRegistered(id, handle, "en", now));
     }
-    return profiles
-        .findBySubject(subject)
-        .orElseThrow(
-            () -> new HttpStatusException(HttpStatus.CONFLICT, "The handle is already taken."));
+    return profiles.findBySubject(subject).orElseThrow(() -> new HandleTakenException(handle));
   }
 
   /** Changes the person's own profile. */
@@ -57,7 +52,7 @@ public class ProfileService {
     try {
       ZoneId.of(update.timeZone());
     } catch (DateTimeException e) {
-      throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Unknown time zone.");
+      throw new InvalidProfileException("Unknown time zone.");
     }
     var current = currentOrCreate(subject, handle);
     var now = OffsetDateTime.now(ZoneOffset.UTC);

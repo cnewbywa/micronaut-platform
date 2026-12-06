@@ -32,7 +32,7 @@ import org.junit.jupiter.api.TestInstance;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ProfileApiTest implements TestPropertyProvider {
 
-  private final FakeIdentityProvider identity = new FakeIdentityProvider();
+  private final FakeIdentityProvider identity = new FakeIdentityProvider("account-service");
   private final HttpClient http = HttpClient.newHttpClient();
   private Map<String, String> database = Map.of();
 
@@ -119,17 +119,52 @@ class ProfileApiTest implements TestPropertyProvider {
     assertThat(updated.language()).isEqualTo("fi");
     assertThat(updated.visibility()).isEqualTo("private");
     assertThat(outboxEvents(updated.id(), "profile-updated")).isEqualTo(1);
+
+    var reread = profile(send("GET", "/api/accounts/me", token, null));
+    assertThat(reread.displayName()).isEqualTo("Bob B");
+    assertThat(reread.bio()).isEqualTo("Hello");
+    assertThat(reread.timeZone()).isEqualTo("Europe/Helsinki");
+  }
+
+  @Test
+  @DisplayName("two first sign-ins at once make one profile and one event")
+  void concurrentFirstSignIn() throws Exception {
+    var token = identity.token(UUID.randomUUID(), "gina", "user");
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+      var calls = new java.util.ArrayList<java.util.concurrent.Future<HttpResponse<String>>>();
+      for (int i = 0; i < 4; i++) {
+        calls.add(pool.submit(() -> send("GET", "/api/accounts/me", token, null)));
+      }
+      var ids = new java.util.HashSet<UUID>();
+      for (var call : calls) {
+        var response = call.get();
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        ids.add(profile(response).id());
+      }
+      assertThat(ids).hasSize(1);
+      assertThat(outboxEvents(ids.iterator().next(), "user-registered")).isEqualTo(1);
+    }
   }
 
   @Test
   @DisplayName("rejects invalid input with 400")
   void invalid() throws Exception {
     var token = identity.token(UUID.randomUUID(), "carol", "user");
-    var bad = new ProfileUpdate("", "", "de", "Europe/Helsinki", "public");
-    var zone = new ProfileUpdate("Carol", "", "en", "Mars/Base", "public");
+    var invalid =
+        new ProfileUpdate[] {
+          new ProfileUpdate("", "", "en", "UTC", "public"),
+          new ProfileUpdate("x".repeat(51), "", "en", "UTC", "public"),
+          new ProfileUpdate("Carol", "x".repeat(281), "en", "UTC", "public"),
+          new ProfileUpdate("Carol", "", "de", "UTC", "public"),
+          new ProfileUpdate("Carol", "", "en", "UTC", "friends"),
+          new ProfileUpdate("Carol", "", "en", "Mars/Base", "public"),
+        };
 
-    assertThat(send("PUT", "/api/accounts/me", token, bad).statusCode()).isEqualTo(400);
-    assertThat(send("PUT", "/api/accounts/me", token, zone).statusCode()).isEqualTo(400);
+    for (var body : invalid) {
+      assertThat(send("PUT", "/api/accounts/me", token, body).statusCode())
+          .as(body.toString())
+          .isEqualTo(400);
+    }
   }
 
   @Test
