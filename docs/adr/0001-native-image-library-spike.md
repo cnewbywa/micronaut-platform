@@ -31,7 +31,8 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
    `opentelemetry-exporter-sender-jdk`, set `otel.exporter.otlp.protocol=http/protobuf`. This keeps
    `kotlin-stdlib` (banned) out. Collector endpoint port is 4318, not 4317.
 3. **Jackson Databind is banned only as a direct dependency.** The MCP server module fails to start
-   without it, so it may come in transitively (the plans were updated to say so). The Enforcer rule
+   without it, and so does Flyway (its configuration copy needs Databind 3; the spike first looked as
+   if Flyway ran without it only because the MCP module had already brought it in), so it may come in transitively (the plans were updated to say so). The Enforcer rule
    now sits beside the Reactor rule with `searchTransitive=false`; `kotlin-stdlib` stays banned
    transitively.
 4. **Native build settings for the platform parent:**

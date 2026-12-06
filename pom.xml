@@ -15,6 +15,9 @@
     <module>platform/platform-bom</module>
     <module>platform/platform-micronaut-parent</module>
     <module>platform/platform-starter-core</module>
+    <module>platform/platform-starter-security</module>
+    <module>platform/platform-starter-data</module>
+    <module>platform/platform-test</module>
     <module>services/hello-service</module>
     <!-- services: new-service.sh adds modules above this line -->
   </modules>
