@@ -71,7 +71,12 @@ class NativeSmokeIT {
     var builder =
         new ProcessBuilder(System.getProperty("native.binary"), "--healthcheck").inheritIO();
     builder.environment().put("MICRONAUT_SERVER_PORT", Integer.toString(port));
-    return builder.start().waitFor();
+    var process = builder.start();
+    if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+      process.destroyForcibly();
+      throw new AssertionError("the --healthcheck run did not finish within 30 seconds");
+    }
+    return process.exitValue();
   }
 
   private static String await(
@@ -92,6 +97,7 @@ class NativeSmokeIT {
           throw new AssertionError(
               uri + " answered " + response.statusCode() + ": " + response.body());
         }
+        Thread.sleep(100); // up but not ready yet
       } catch (IOException notYetListening) {
         Thread.sleep(100);
       }

@@ -14,7 +14,10 @@ interface ProfileRepository extends CrudRepository<Profile, UUID> {
 
   Optional<Profile> findBySubject(UUID subject);
 
-  /** Inserts the first profile of a person; returns 0 when one already exists. */
+  /**
+   * Inserts the first profile of a person; returns 0 when one already exists. Accounts are public
+   * by default (the application plan); a person can switch to private.
+   */
   @Query(
       """
       insert into account_profile

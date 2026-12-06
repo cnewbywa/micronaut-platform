@@ -139,6 +139,7 @@ class ProfileApiTest implements TestPropertyProvider {
 
     assertThat(first.handle()).isEqualTo("anne");
     assertThat(first.language()).isEqualTo("en");
+    assertThat(first.visibility()).isEqualTo("public");
     assertThat(second.id()).isEqualTo(first.id());
     assertThat(outboxEvents(first.id(), "user-registered")).isEqualTo(1);
   }
@@ -156,6 +157,7 @@ class ProfileApiTest implements TestPropertyProvider {
     assertThat(updated.visibility()).isEqualTo("private");
     assertThat(outboxEvents(updated.id(), "user-registered")).isEqualTo(1);
     assertThat(outboxEvents(updated.id(), "profile-updated")).isEqualTo(1);
+    assertThat(outboxPayloads(updated.id())).contains("\"visibility\": \"private\"");
 
     var reread = profile(send("GET", "/api/accounts/me", token, null));
     assertThat(reread.displayName()).isEqualTo("Bob B");
