@@ -15,6 +15,7 @@
     <module>platform/platform-bom</module>
     <module>platform/platform-micronaut-parent</module>
     <module>services/hello-service</module>
+    <module>services/spike-service</module>
     <!-- services: new-service.sh adds modules above this line -->
   </modules>
 
