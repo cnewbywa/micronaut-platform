@@ -8,11 +8,11 @@ import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ResponseFilter;
 import io.micronaut.http.annotation.ServerFilter;
 import java.util.regex.Pattern;
-import org.slf4j.MDC;
 
 /**
  * Gives every request a correlation id: an incoming {@code X-Request-Id} that looks safe is kept,
- * otherwise a new one is made. It is put in the logging context and echoed in the response.
+ * otherwise a new one is made. It is echoed in the response; {@link RequestContext} puts it in the
+ * logging context of every thread the request runs on.
  */
 @ServerFilter(Filter.MATCH_ALL_PATTERN)
 final class RequestContextFilter {
@@ -29,7 +29,6 @@ final class RequestContextFilter {
             : RequestContext.create();
     request.setAttribute(HEADER, context.requestId());
     propagatedContext.add(context);
-    MDC.put("requestId", context.requestId());
   }
 
   @ResponseFilter
@@ -38,6 +37,5 @@ final class RequestContextFilter {
     if (id != null) {
       response.getHeaders().set(HEADER, id);
     }
-    MDC.remove("requestId");
   }
 }
