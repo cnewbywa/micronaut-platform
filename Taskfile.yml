@@ -31,6 +31,7 @@ tasks:
     desc: Test the repository's scripts
     cmds:
       - scripts/test-dev.sh
+      - scripts/test-new-service.sh
       - scripts/check-versions.sh
 
   image:

@@ -14,8 +14,16 @@ cp -R template "services/$name"
 while IFS= read -r -d '' dir; do
   mv "$dir" "${dir%/__PACKAGE__}/$package"
 done < <(find "services/$name" -type d -name __PACKAGE__ -print0)
-find "services/$name" -type f -exec sed -i "s/__NAME__/$name/g; s/__PACKAGE__/$package/g" {} +
-sed -i "s|^\( *\)<!-- services:.*|\1<module>services/$name</module>\n&|" pom.xml
+# No "sed -i": GNU and BSD take it differently. Writing back into the file keeps its mode.
+replace() { cat "$1.new" >"$1" && rm "$1.new"; }
+while IFS= read -r -d '' file; do
+  sed "s/__NAME__/$name/g; s/__PACKAGE__/$package/g" "$file" >"$file.new"
+  replace "$file"
+done < <(find "services/$name" -type f -print0)
+# The new module goes just before the marker, with the same indentation.
+awk -v module="services/$name" '/<!-- services:/ { match($0, /^ */)
+  print substr($0, 1, RLENGTH) "<module>" module "</module>" } { print }' pom.xml >pom.xml.new
+replace pom.xml
 # Line lengths depend on the name, so format the result.
 ./mvnw -q -ntp -pl "services/$name" -am spotless:apply || {
   echo "created services/$name, but formatting failed; fix the error, then run:" >&2

@@ -45,6 +45,19 @@ its traffic, tokens and session cookies included, to that port on your machine.
 
 A service's port and settings are in `services/<name>/dev.env`; without one it listens on 8090.
 
+## Operating systems
+
+The build and the scripts are meant not to depend on the operating system or Linux distribution.
+
+| | Status |
+| --- | --- |
+| Linux, including WSL2 | Used and tested |
+| macOS | Best effort: the script tests run in CI; `task dev` has not been run against a real stack |
+| Windows (Git Bash) | Best effort, the same as macOS. WSL2 is the safer choice |
+
+`task dev` also runs the scripts in `deploy`, so keep that clone up to date. `task setup` (in
+`.github`) installs tools on Linux only; elsewhere, install Java 25, Docker and Task yourself.
+
 ## Telemetry
 
 Every service traces its requests, measures itself and puts `traceId` and `requestId` in its JSON
