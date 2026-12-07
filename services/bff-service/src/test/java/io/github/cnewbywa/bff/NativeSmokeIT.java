@@ -69,7 +69,9 @@ class NativeSmokeIT {
             .isEqualTo("Bearer for-account-service-from-access-2");
         assertThat(browser.send("GET", "/api/accounts/me", null).body())
             .isEqualTo("Bearer for-account-service-from-access-2");
+        var stolen = java.util.Objects.requireNonNull(browser.cookies.get("SESSION"));
         browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
+        browser.cookies.put("SESSION", stolen);
         assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
         assertThat(runHealthcheck(port)).isZero();
       } finally {

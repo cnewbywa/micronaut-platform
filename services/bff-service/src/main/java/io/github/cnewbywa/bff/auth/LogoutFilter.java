@@ -10,30 +10,26 @@ import io.micronaut.http.annotation.ResponseFilter;
 import io.micronaut.http.annotation.ServerFilter;
 import io.micronaut.http.filter.ServerFilterPhase;
 import io.micronaut.session.Session;
-import io.micronaut.session.SessionStore;
 import io.micronaut.session.http.HttpSessionFilter;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Holds the answer to a logout until the session is gone from the store. The framework starts the
- * deletion but does not wait for it, so the old cookie would still work for a moment, and for as
- * long as the session lives if the deletion failed.
+ * Records a logout before it is answered. The framework only deletes the session, without waiting,
+ * and a request still running would save it again.
  */
 @ServerFilter("/logout")
 class LogoutFilter implements Ordered {
 
   private static final Logger LOG = LoggerFactory.getLogger(LogoutFilter.class);
   private static final String SESSION_ID = LogoutFilter.class.getName() + ".sessionId";
-  private static final long STORE_SECONDS = 5;
 
-  private final SessionStore<Session> sessions;
+  private final EndedSessions ended;
 
-  LogoutFilter(SessionStore<Session> sessions) {
-    this.sessions = sessions;
+  LogoutFilter(EndedSessions ended) {
+    this.ended = ended;
   }
 
   // After the session has been loaded and the request let through.
@@ -52,22 +48,20 @@ class LogoutFilter implements Ordered {
   }
 
   @ResponseFilter
-  CompletionStage<MutableHttpResponse<?>> awaitDeletion(
+  CompletionStage<MutableHttpResponse<?>> record(
       HttpRequest<?> request, MutableHttpResponse<?> response) {
     var id = request.getAttribute(SESSION_ID, String.class).orElse(null);
     if (id == null || response.code() >= HttpStatus.BAD_REQUEST.getCode()) {
       return CompletableFuture.completedFuture(response);
     }
-    // Deleting again is harmless, and its completion means the session is gone.
-    return sessions
-        .deleteSession(id)
-        .orTimeout(STORE_SECONDS, TimeUnit.SECONDS)
-        .handle((deleted, failure) -> {
+    return ended
+        .end(id)
+        .handle((done, failure) -> {
           if (failure == null) {
             return response;
           }
           // Not a success: the person must not believe they are signed out.
-          LOG.warn("Could not delete the session on logout", failure);
+          LOG.warn("Could not record the logout", failure);
           return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
         });
   }

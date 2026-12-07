@@ -4,11 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.cnewbywa.platform.test.SharedValkey;
-import io.lettuce.core.RedisClient;
-import io.lettuce.core.codec.StringCodec;
-import io.lettuce.core.output.StatusOutput;
-import io.lettuce.core.protocol.CommandArgs;
-import io.lettuce.core.protocol.CommandType;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -24,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +33,7 @@ class BffTest implements TestPropertyProvider {
   private final FakeOidc oidc = new FakeOidc();
   private final List<String> backendCalls = new CopyOnWriteArrayList<>();
   private final List<Map<String, String>> backendHeaders = new CopyOnWriteArrayList<>();
+  private volatile long backendDelayMillis;
   private final HttpServer backend = backend();
 
   @Inject EmbeddedServer server;
@@ -61,6 +58,7 @@ class BffTest implements TestPropertyProvider {
                     + x.getRequestHeaders().getFirst("Cookie")
                     + " body="
                     + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            sleep(backendDelayMillis);
             var bytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
             var html = x.getRequestURI().getPath().endsWith("/html");
             x.getResponseHeaders().add("Content-Type", html ? "text/html" : "application/json");
@@ -75,6 +73,14 @@ class BffTest implements TestPropertyProvider {
       return http;
     } catch (IOException e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  private static void sleep(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
     }
   }
 
@@ -107,6 +113,7 @@ class BffTest implements TestPropertyProvider {
     oidc.exchangeStatus = 200;
     oidc.refreshDelayMillis = 0;
     oidc.refusedSubjectToken = "";
+    backendDelayMillis = 0;
   }
 
   @AfterAll
@@ -412,8 +419,6 @@ class BffTest implements TestPropertyProvider {
       assertThat(forged.statusCode()).isEqualTo(403);
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
 
-      // A slow session store: logout may only answer once the session is really gone.
-      pauseValkeyWrites(500);
       var out =
           browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
       assertThat(out.statusCode()).as(out.body()).isLessThan(400);
@@ -423,17 +428,41 @@ class BffTest implements TestPropertyProvider {
     }
   }
 
-  private static void pauseValkeyWrites(long millis) {
-    var client = RedisClient.create(SharedValkey.uri());
-    try (var connection = client.connect()) {
-      connection
-          .sync()
-          .dispatch(
-              CommandType.CLIENT,
-              new StatusOutput<>(StringCodec.UTF8),
-              new CommandArgs<>(StringCodec.UTF8).add("PAUSE").add(millis).add("WRITE"));
-    } finally {
-      client.shutdown();
+  @Test
+  @DisplayName("a call still running at logout does not bring the session back")
+  void logoutDuringCall() throws Exception {
+    backendDelayMillis = 1500;
+    logsOutWhileRunning(() -> !backendCalls.isEmpty());
+  }
+
+  @Test
+  @DisplayName("a token refresh still running at logout does not bring the session back")
+  void logoutDuringRefresh() throws Exception {
+    oidc.lifetimeSeconds = 1;
+    oidc.refreshDelayMillis = 1500;
+    logsOutWhileRunning(() -> oidc.grantTypes().contains("refresh_token"));
+  }
+
+  private void logsOutWhileRunning(BooleanSupplier underWay) throws Exception {
+    try (var browser = browser();
+        var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+      browser.signIn();
+      var stolen = Objects.requireNonNull(browser.cookies.get("SESSION"));
+      var call = pool.submit(() -> browser.send("GET", "/api/accounts/me", null).statusCode());
+      var deadline = System.nanoTime() + 5_000_000_000L;
+      while (!underWay.getAsBoolean() && System.nanoTime() < deadline) {
+        sleep(20);
+      }
+
+      var out =
+          browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
+      assertThat(out.statusCode()).as(out.body()).isLessThan(400);
+      assertThat(call.isDone()).as("logged out while the call was running").isFalse();
+      assertThat(call.get()).isEqualTo(200);
+      browser.cookies.put("SESSION", stolen);
+
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(401);
     }
   }
 }
