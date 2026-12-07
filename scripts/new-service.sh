@@ -10,7 +10,7 @@ package=${name%-service}
 package=${package//-/}
 
 mkdir -p services
-cp -r template "services/$name"
+cp -R template "services/$name"
 while IFS= read -r -d '' dir; do
   mv "$dir" "${dir%/__PACKAGE__}/$package"
 done < <(find "services/$name" -type d -name __PACKAGE__ -print0)
