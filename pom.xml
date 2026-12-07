@@ -20,6 +20,7 @@
     <module>platform/platform-test</module>
     <module>services/hello-service</module>
     <module>services/account-service</module>
+    <module>services/bff-service</module>
     <!-- services: new-service.sh adds modules above this line -->
   </modules>
 

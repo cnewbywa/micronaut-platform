@@ -37,7 +37,8 @@ infrastructure (measured by hand on 6 December 2026): PostgreSQL 18.7 (Compose),
    transitively.
 4. **Native build settings for the platform parent:**
    - `-H:+SharedArenaSupport` (via `META-INF/native-image/.../native-image.properties`). Without it
-     Netty 4.2 prints `UnsupportedFeatureError: Arena.ofShared` when an event loop thread ends.
+     Netty 4.2 prints `UnsupportedFeatureError: Arena.ofShared` when an event loop thread ends, and
+     the BFF did not exit on SIGTERM. Applied in `platform-starter-core`.
    - A legacy `resource-config.json` that includes `logback.xml`, `application.properties` and
      `db/migration/**`. A `reachability-metadata.json` placed next to it made the image lose
      `logback.xml` and exit at startup with no message; do not add one. (The core starter keeps its own `resource-config.json`, in its own folder, listing

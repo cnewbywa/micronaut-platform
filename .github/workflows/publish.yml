@@ -37,3 +37,5 @@ jobs:
       dockerfile: .github/docker/java-${{ matrix.variant }}.Dockerfile
       build-args: SERVICE=${{ matrix.service }}
       smoke-path: /health
+      # Only used by services that have the file; the shared smoke script starts what it names.
+      smoke-env-file: services/${{ matrix.service }}/smoke.env
