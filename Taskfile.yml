@@ -27,6 +27,11 @@ tasks:
     cmds:
       - scripts/dev.sh {{.CLI_ARGS}}
 
+  test:scripts:
+    desc: Test the repository's scripts
+    cmds:
+      - scripts/test-dev.sh
+
   image:
     desc: Build a container image locally (task image -- <service> [jvm|native])
     vars:

@@ -8,6 +8,15 @@ permissions:
 jobs:
   repo:
     uses: cnewbywa/.github/.github/workflows/repo-checks.yml@main
+  scripts:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/test-dev.sh
+      # The shared checks lint *.sh; these are shell too.
+      - run: shellcheck --severity=warning services/*/dev.env template/dev.env
   dependency-submission:
     if: github.ref == 'refs/heads/main'
     permissions:
