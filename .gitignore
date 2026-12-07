@@ -4,3 +4,7 @@ target/
 *.iml
 .idea/
 .claude/settings.local.json
+.project
+.classpath
+.factorypath
+.settings/
