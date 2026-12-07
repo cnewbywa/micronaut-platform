@@ -5,7 +5,8 @@ Plans: https://github.com/cnewbywa/platform-plans (read-only mirror).
 - Java 25 and Maven only (`./mvnw`); no Lombok, no preview features.
 - Database per service; no shared domain code.
 - New services: `task new:service -- <name>`; change `template/` and `services/hello-service` together.
-- Checks: `task test` (JVM) and `task native` (native image and smoke test).
+- Checks: `task test` (JVM), `task test:scripts` (the repository's scripts) and `task native` (native
+  image and smoke test).
 
 ## Working agreements
 

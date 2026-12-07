@@ -43,6 +43,8 @@ if [[ -z ${DEV_HOST:-} ]]; then
     DEV_HOST=127.0.0.1
   else
     DEV_HOST=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+    echo "dev: warning: other containers on this machine can reach $service, which runs with the" \
+      "stack's local secrets" >&2
   fi
 fi
 [[ -n $DEV_HOST ]] || die "cannot tell which address to listen on; set DEV_HOST"

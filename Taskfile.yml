@@ -31,6 +31,7 @@ tasks:
     desc: Test the repository's scripts
     cmds:
       - scripts/test-dev.sh
+      - scripts/check-versions.sh
 
   image:
     desc: Build a container image locally (task image -- <service> [jvm|native])

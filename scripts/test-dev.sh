@@ -72,6 +72,9 @@ check "a new service runs next to the stack on 8090" \
   [ "$status:${log//$'\n'/|}" = "0:up DEV_PORT=8090|run 127.0.0.1:8090" ]
 run "Ubuntu" 172.17.0.1 new-service
 check "Docker Engine: listens on the bridge address" [ "${log##*$'\n'}" = "run 172.17.0.1:8090" ]
+check "Docker Engine: warns who else can reach it" [ -z "${out##*warning:*other containers*}" ]
+run "Docker Desktop" "" new-service
+check "Docker Desktop: no such warning" [ -n "${out##*warning:*}" ]
 run "Ubuntu" "" new-service
 check "no bridge address: stops" fails_with "set DEV_HOST"
 
@@ -88,15 +91,5 @@ check "deploy clone too old: says so" fails_with "clone the deploy repository"
 ports=$(sed -n 's/^DEV_PORT=//p' "$root"/services/*/dev.env)
 check "every service's port is its own, and none takes the new services' 8090" \
   [ -z "$({ echo "$ports"; echo 8090; } | sort | uniq -d)" ]
-
-# "mn:run" needs a version that the platform BOM defines; ours must be the same.
-pom="$root/platform/platform-micronaut-parent/pom.xml"
-property() { sed -n "s|.*<$1>\(.*\)</$1>.*|\1|p" "$2" | head -n 1; }
-platform=$(property micronaut.platform.version "$root/platform/platform-java-parent/pom.xml")
-[[ -n $platform ]] || platform=$(property micronaut.platform.version "$pom")
-curl -fsS --retry 3 --retry-all-errors -o "$tmp/bom.pom" \
-  "https://repo1.maven.org/maven2/io/micronaut/platform/micronaut-platform/$platform/micronaut-platform-$platform.pom"
-check "micronaut.test.resources.version matches platform $platform" \
-  [ -n "$platform" -a "$(property micronaut.test.resources.version "$pom")" = "$(property micronaut.test.resources.version "$tmp/bom.pom")" ]
 
 [[ $failures -eq 0 ]] || { echo "$failures failed" >&2; exit 1; }
