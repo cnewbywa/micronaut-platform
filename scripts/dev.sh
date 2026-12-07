@@ -19,7 +19,8 @@ service=${1:-}
 
 # One at a time: another run would put the first service's image back while it still holds the port,
 # which Docker then leaves unpublished. The lock is held until the service stops.
-exec 9<"$root/scripts/dev.sh"
+# The lock is on the shared stack, so a second clone or worktree sees it too.
+exec 9<"$deploy/micronaut/compose.yml"
 flock -n 9 || die "another \"task dev\" is running; stop it first"
 
 "$deploy/scripts/init-env.sh" micronaut
@@ -27,14 +28,16 @@ flock -n 9 || die "another \"task dev\" is running; stop it first"
 # The stack's local secrets stay plain shell variables; dev.env exports what the service needs.
 # shellcheck source=/dev/null
 . "$deploy/micronaut/.env"
-DEV_PORT=8080
+# A port the stack does not use, for a new service; the others set their own in dev.env.
+DEV_PORT=8090
 if [[ -f $root/services/$service/dev.env ]]; then
   # shellcheck source=/dev/null
   . "$root/services/$service/dev.env"
 fi
 
 # The service must be reachable from the forwarder without being reachable from the network. Docker
-# Desktop forwards to this machine's loopback; Docker Engine needs its bridge address.
+# Desktop forwards to this machine's loopback. Docker Engine needs its bridge address, which other
+# containers on this machine can reach too.
 if [[ -z ${DEV_HOST:-} ]]; then
   if [[ $(docker info --format '{{.OperatingSystem}}') == "Docker Desktop" ]]; then
     DEV_HOST=127.0.0.1
@@ -42,12 +45,14 @@ if [[ -z ${DEV_HOST:-} ]]; then
     DEV_HOST=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
   fi
 fi
+[[ -n $DEV_HOST ]] || die "cannot tell which address to listen on; set DEV_HOST"
 
 override=$(mktemp --suffix=.yml)
 trap 'rm -f "$override"' EXIT
 compose=(docker compose -f "$deploy/micronaut/compose.yml")
 # A service that is not in the stack yet (a new one) simply runs next to it.
-if COMPOSE_PROFILES='*' "${compose[@]}" config --services | grep -qx "$service"; then
+services=$(COMPOSE_PROFILES='*' "${compose[@]}" config --services)
+if grep -qx "$service" <<<"$services"; then
   printf 'services:\n  %s: !override\n    extends: {file: "%s", service: forward}\n' \
     "$service" "$deploy/micronaut/dev-forward.yml" >"$override"
   compose+=(-f "$override")
@@ -59,7 +64,7 @@ cd "$root"
 ./mvnw -q -B -ntp install -DskipTests -Djacoco.skip -Dspotless.check.skip -pl "services/$service" -am
 
 echo "dev: $service runs from source on http://$DEV_HOST:$DEV_PORT; edit and save to reload."
-echo "dev: Ctrl-C stops it; then \"task up\" puts the service's image back."
+echo "dev: Ctrl-C stops it. The stack still sends this service's traffic to that port until \"task up\"."
 certs="$deploy/micronaut/.certs"
 # From the service's own POM: run from the root, a reload rebuilds the parent instead.
 MICRONAUT_SERVER_HOST=$DEV_HOST MICRONAUT_SERVER_PORT=$DEV_PORT \

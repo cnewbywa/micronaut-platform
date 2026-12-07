@@ -40,7 +40,10 @@ task dev -- account-service
 
 This starts the stack from the `deploy` clone, puts a forwarder in that service's place and runs the
 service here, rebuilding it when you save. Changes under `platform/` need a restart. Only one runs
-at a time. Stop it with Ctrl-C; `task up` then puts the service's image back.
+at a time. Stop it with Ctrl-C. Until `task up` puts the service's image back, the stack keeps sending
+its traffic, tokens and session cookies included, to that port on your machine.
+
+A service's port and settings are in `services/<name>/dev.env`; without one it listens on 8090.
 
 ## Telemetry
 
