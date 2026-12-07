@@ -18,9 +18,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -30,40 +32,104 @@ class TelemetryTest {
   private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
 
   @Test
-  @DisplayName("without a collector nothing is exported and there is no metrics endpoint")
+  @DisplayName("until export is switched on nothing is sent, and there is no metrics endpoint")
   void offByDefault() throws IOException, InterruptedException {
-    try (var server = ApplicationContext.run(EmbeddedServer.class)) {
-      var context = server.getApplicationContext();
-      assertThat(context.getProperty("micronaut.metrics.export.otlp.enabled", Boolean.class))
-          .contains(false);
+    var received = new CopyOnWriteArrayList<Map.Entry<String, String>>();
+    var collector = collector(received);
+    try (var server =
+        ApplicationContext.run(
+            EmbeddedServer.class, Map.of("otel.exporter.otlp.endpoint", url(collector)))) {
+      get(server.getURI().resolve("/probe/log"));
       assertThat(get(server.getURI().resolve("/metrics")).statusCode()).isEqualTo(404);
+    } finally {
+      // Closing the server above would have flushed anything waiting to be sent.
+      collector.stop(0);
     }
+
+    assertThat(received).isEmpty();
   }
 
   @Test
-  @DisplayName("a handler's log line carries the caller's trace id")
+  @DisplayName("a handler's log line carries the caller's trace id, or a new one for each request")
   void logsCarryTheTraceId() throws IOException, InterruptedException {
     var appender = new ListAppender<ILoggingEvent>();
     appender.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
     appender.start();
     var probe = (Logger) LoggerFactory.getLogger("probe");
     probe.addAppender(appender);
-    try (var server = ApplicationContext.run(EmbeddedServer.class)) {
+    try (var server = ApplicationContext.run(EmbeddedServer.class);
+        var client = HttpClient.newHttpClient()) {
       get(server.getURI().resolve("/probe/log"));
+      var plain = HttpRequest.newBuilder(server.getURI().resolve("/probe/log")).build();
+      client.send(plain, HttpResponse.BodyHandlers.discarding());
+      client.send(plain, HttpResponse.BodyHandlers.discarding());
 
-      assertThat(appender.list)
-          .singleElement()
-          .satisfies(
-              event -> assertThat(event.getMDCPropertyMap()).containsEntry("traceId", TRACE_ID));
+      var ids = new ArrayList<String>();
+      for (var event : List.copyOf(appender.list)) {
+        ids.add(event.getMDCPropertyMap().get("traceId"));
+      }
+      assertThat(ids).hasSize(3).doesNotContainNull().doesNotHaveDuplicates().startsWith(TRACE_ID);
     } finally {
       probe.detachAppender(appender);
     }
   }
 
   @Test
+  @DisplayName("the environment's resource attributes are kept next to the service's name")
+  void resourceAttributes() {
+    var name = "service.name=${micronaut.application.name:unknown_service}";
+
+    assertThat(TelemetryDefaults.metricsResource(null)).isEqualTo(name);
+    assertThat(TelemetryDefaults.metricsResource(" ")).isEqualTo(name);
+    assertThat(TelemetryDefaults.metricsResource("deployment.environment=test"))
+        .isEqualTo(name + ",deployment.environment=test");
+    assertThat(TelemetryDefaults.metricsResource("a=b, service.name=other"))
+        .isEqualTo("a=b, service.name=other");
+  }
+
+  @Test
   @DisplayName("with a collector, traces and metrics are sent to it under the service's name")
   void exportsToTheCollector() throws IOException, InterruptedException {
     var received = new CopyOnWriteArrayList<Map.Entry<String, String>>();
+    var collector = collector(received);
+    var url = url(collector);
+    try {
+      try (var server =
+          ApplicationContext.run(
+              EmbeddedServer.class,
+              Map.of(
+                  "micronaut.application.name", "probe-service",
+                  "otel.traces.exporter", "otlp",
+                  "otel.exporter.otlp.endpoint", url,
+                  "otel.bsp.schedule.delay", "100",
+                  "micronaut.metrics.export.otlp.enabled", true,
+                  "micronaut.metrics.export.otlp.url", url + "/v1/metrics",
+                  "micronaut.metrics.export.otlp.step", "PT1S"))) {
+        get(server.getURI().resolve("/health"));
+        get(server.getURI().resolve("/probe/log?code=query-marker"));
+        var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (System.nanoTime() < deadline
+            && !(sent(received, "/v1/traces") && sent(received, "/v1/metrics"))) {
+          Thread.sleep(100);
+        }
+      }
+    } finally {
+      collector.stop(0);
+    }
+
+    assertThat(sent(received, "/v1/traces")).as("traces from probe-service").isTrue();
+    assertThat(sent(received, "/v1/metrics")).as("metrics from probe-service").isTrue();
+    var traces =
+        received.stream()
+            .filter(e -> e.getKey().equals("/v1/traces"))
+            .map(Map.Entry::getValue)
+            .collect(Collectors.joining());
+    assertThat(traces)
+        .contains("/probe/log", "url.query", "REDACTED")
+        .doesNotContain("/health", "query-marker");
+  }
+
+  private static HttpServer collector(List<Map.Entry<String, String>> received) throws IOException {
     var collector =
         HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     collector.createContext(
@@ -78,36 +144,11 @@ class TelemetryTest {
           exchange.close();
         });
     collector.start();
-    var url = "http://localhost:" + collector.getAddress().getPort();
-    try {
-      try (var server =
-          ApplicationContext.run(
-              EmbeddedServer.class,
-              Map.of(
-                  "micronaut.application.name", "probe-service",
-                  "otel.traces.exporter", "otlp",
-                  "otel.exporter.otlp.endpoint", url,
-                  "otel.bsp.schedule.delay", "100",
-                  "micronaut.metrics.export.otlp.enabled", true,
-                  "micronaut.metrics.export.otlp.url", url + "/v1/metrics",
-                  "micronaut.metrics.export.otlp.step", "PT1S"))) {
-        get(server.getURI().resolve("/health"));
-        get(server.getURI().resolve("/probe/log"));
-        var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        while (System.nanoTime() < deadline
-            && !(sent(received, "/v1/traces") && sent(received, "/v1/metrics"))) {
-          Thread.sleep(100);
-        }
-      }
-    } finally {
-      collector.stop(0);
-    }
+    return collector;
+  }
 
-    assertThat(sent(received, "/v1/traces")).as("traces from probe-service").isTrue();
-    assertThat(sent(received, "/v1/metrics")).as("metrics from probe-service").isTrue();
-    assertThat(received)
-        .filteredOn(e -> e.getKey().equals("/v1/traces"))
-        .allSatisfy(e -> assertThat(e.getValue()).contains("/probe/log").doesNotContain("/health"));
+  private static String url(HttpServer collector) {
+    return "http://localhost:" + collector.getAddress().getPort();
   }
 
   private static boolean sent(List<Map.Entry<String, String>> received, String path) {

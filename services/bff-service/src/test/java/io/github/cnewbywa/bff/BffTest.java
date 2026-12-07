@@ -280,19 +280,31 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
-  @DisplayName("a forwarded call continues the request's trace from the BFF's own span")
+  @DisplayName("a trace starts at the BFF: the browser's trace headers do not reach the backend")
   void tracePropagation() throws Exception {
-    var trace = "4bf92f3577b34da6a3ce929d0e0e4736";
-    var callerSpan = "00f067aa0ba902b7";
+    var browserTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
     try (var browser = browser()) {
       browser.signIn();
 
-      var parent = "00-" + trace + "-" + callerSpan + "-01";
-      browser.send("GET", "/api/accounts/things", null, "traceparent", parent);
+      var answer =
+          browser.send(
+              "GET",
+              "/api/accounts/things",
+              null,
+              "traceparent",
+              "00-" + browserTrace + "-00f067aa0ba902b7-00",
+              "tracestate",
+              "vendor=value",
+              "baggage",
+              "tenant=other");
 
-      assertThat(backendHeaders.getFirst().get("traceparent"))
-          .startsWith("00-" + trace + "-")
-          .doesNotContain(callerSpan);
+      assertThat(answer.statusCode()).isEqualTo(200);
+      var forwarded = backendHeaders.getFirst();
+      assertThat(forwarded).doesNotContainKeys("tracestate", "baggage");
+      // Its own trace, and sampled although the browser asked for the opposite.
+      assertThat(forwarded.get("traceparent"))
+          .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]")
+          .doesNotContain(browserTrace);
     }
   }
 

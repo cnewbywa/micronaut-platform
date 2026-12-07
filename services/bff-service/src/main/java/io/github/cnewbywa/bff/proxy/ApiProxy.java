@@ -140,8 +140,7 @@ class ApiProxy {
         outgoing.header(header, value);
       }
     }
-    // This client is not instrumented: say here which trace the call belongs to. The browser's own
-    // trace headers are not among those copied above.
+    // This client is not instrumented: say here which trace the call belongs to.
     telemetry
         .getPropagators()
         .getTextMapPropagator()

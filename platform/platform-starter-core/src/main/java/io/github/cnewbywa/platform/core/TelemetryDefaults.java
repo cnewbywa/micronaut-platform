@@ -4,7 +4,9 @@ import io.micronaut.context.ApplicationContextBuilder;
 import io.micronaut.context.ApplicationContextConfigurer;
 import io.micronaut.context.annotation.ContextConfigurer;
 import io.micronaut.context.env.PropertySource;
+import java.util.Arrays;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Every service is instrumented, but nothing leaves it until a collector is configured:
@@ -23,20 +25,45 @@ public final class TelemetryDefaults implements ApplicationContextConfigurer {
   /** Below every other property source, so that anything else overrides these. */
   private static final int ORDER = -1000;
 
-  private static final Map<String, Object> DEFAULTS =
-      Map.of(
-          // OTLP over HTTP: the gRPC sender would bring in kotlin-stdlib (ADR 0001).
-          "otel.exporter.otlp.protocol", "http/protobuf",
-          // Health checks arrive every few seconds and say nothing about the application.
-          "otel.exclusions", "/health.*",
-          "micronaut.metrics.export.otlp.enabled", false,
-          "micronaut.metrics.export.otlp.resourceAttributes",
-              "service.name=${micronaut.application.name:unknown_service}",
-          // Metrics are pushed to the collector, never read from the service itself.
-          "endpoints.metrics.enabled", false);
-
   @Override
   public void configure(ApplicationContextBuilder builder) {
-    builder.propertySources(PropertySource.of("platform-telemetry", DEFAULTS, ORDER));
+    builder.propertySources(
+        PropertySource.of(
+            "platform-telemetry", defaults(System.getenv("OTEL_RESOURCE_ATTRIBUTES")), ORDER));
+  }
+
+  private static Map<String, Object> defaults(@Nullable String resourceAttributes) {
+    return Map.of(
+        // OTLP over HTTP: the gRPC sender would bring in kotlin-stdlib (ADR 0001).
+        "otel.exporter.otlp.protocol",
+        "http/protobuf",
+        // Only the trace itself travels between services; "baggage" would carry a caller's values.
+        "otel.propagators",
+        "tracecontext",
+        // Health checks arrive every few seconds and say nothing about the application.
+        "otel.exclusions",
+        "/health.*",
+        "micronaut.metrics.export.otlp.enabled",
+        false,
+        "micronaut.metrics.export.otlp.resourceAttributes",
+        metricsResource(resourceAttributes),
+        // Metrics are pushed to the collector, never read from the service itself.
+        "endpoints.metrics.enabled",
+        false);
+  }
+
+  /**
+   * The service's name, and what the environment says about it. Setting this property stops
+   * Micrometer from reading {@code OTEL_RESOURCE_ATTRIBUTES} itself, which traces still do.
+   */
+  static String metricsResource(@Nullable String fromEnvironment) {
+    var name = "service.name=${micronaut.application.name:unknown_service}";
+    if (fromEnvironment == null || fromEnvironment.isBlank()) {
+      return name;
+    }
+    var named =
+        Arrays.stream(fromEnvironment.split(",", -1))
+            .anyMatch(entry -> entry.strip().startsWith("service.name="));
+    return named ? fromEnvironment : name + "," + fromEnvironment;
   }
 }

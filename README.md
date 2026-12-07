@@ -35,7 +35,8 @@ task image -- hello-service native
 ## Telemetry
 
 Every service traces its requests, measures itself and puts `traceId` and `requestId` in its JSON
-logs. Nothing is exported until a collector is configured:
+logs. Query strings are left out of traces, and the BFF starts its own trace instead of continuing one
+the browser names. Nothing is exported until a collector is configured:
 
 | Variable | Value |
 | --- | --- |
