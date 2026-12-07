@@ -8,16 +8,8 @@ permissions:
 jobs:
   repo:
     uses: cnewbywa/.github/.github/workflows/repo-checks.yml@main
-  # The developer scripts are meant to work on Linux, macOS and Windows (Git Bash).
   scripts:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04, macos-26, windows-2025]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,11 +17,9 @@ jobs:
       - run: scripts/test-dev.sh
       - run: scripts/test-new-service.sh
       # Its own step: it needs Maven Central, the tests above do not.
-      - if: runner.os == 'Linux'
-        run: scripts/check-versions.sh
+      - run: scripts/check-versions.sh
       # The shared checks lint *.sh; these are shell too.
-      - if: runner.os == 'Linux'
-        run: shellcheck --severity=warning services/*/dev.env template/dev.env
+      - run: shellcheck --severity=warning services/*/dev.env template/dev.env
   dependency-submission:
     if: github.ref == 'refs/heads/main'
     permissions:

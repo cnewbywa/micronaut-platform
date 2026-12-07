@@ -47,12 +47,13 @@ A service's port and settings are in `services/<name>/dev.env`; without one it l
 
 ## Operating systems
 
-The build and the scripts are meant not to depend on the operating system or Linux distribution.
+The services run on Linux, and CI builds and tests on Linux only. Setting up and working on them
+should be possible on other systems too, without depending on one system or distribution.
 
-| | Status |
+| Your machine | Status |
 | --- | --- |
 | Linux, including WSL2 | Used and tested |
-| macOS | Best effort: the script tests run in CI; `task dev` has not been run against a real stack |
+| macOS | Best effort: the scripts avoid GNU-only tools, but the build and `task dev` are untried |
 | Windows (Git Bash) | Best effort, the same as macOS. WSL2 is the safer choice |
 
 `task dev` also runs the scripts in `deploy`, so keep that clone up to date. `task setup` (in
