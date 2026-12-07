@@ -152,8 +152,9 @@ class TelemetryTest {
         get(server.getURI().resolve("/probe/log?code=query-marker"));
         get(server.getURI().resolve("/probe/call"));
         var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        // Spans go out in batches as they end, so wait for the last of them: the client's.
         while (System.nanoTime() < deadline
-            && !(sent(received, "/v1/traces") && sent(received, "/v1/metrics"))) {
+            && !(traces(received).contains("url.full") && sent(received, "/v1/metrics"))) {
           Thread.sleep(100);
         }
       }
@@ -163,14 +164,17 @@ class TelemetryTest {
 
     assertThat(sent(received, "/v1/traces")).as("traces from probe-service").isTrue();
     assertThat(sent(received, "/v1/metrics")).as("metrics from probe-service").isTrue();
-    var traces =
-        received.stream()
-            .filter(e -> e.getKey().equals("/v1/traces"))
-            .map(Map.Entry::getValue)
-            .collect(Collectors.joining());
-    assertThat(traces)
+    assertThat(traces(received))
         .contains("/probe/log", "url.query", "url.full", "?REDACTED")
         .doesNotContain("/health", "query-marker", "client-marker");
+  }
+
+  /** Everything sent as traces so far. */
+  private static String traces(List<Map.Entry<String, String>> received) {
+    return received.stream()
+        .filter(e -> e.getKey().equals("/v1/traces"))
+        .map(Map.Entry::getValue)
+        .collect(Collectors.joining());
   }
 
   private static HttpServer collector(List<Map.Entry<String, String>> received) throws IOException {
