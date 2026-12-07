@@ -32,6 +32,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class FakeOidc implements AutoCloseable {
 
   final List<Map<String, String>> grants = new CopyOnWriteArrayList<>();
+  final List<Map<String, String>> ended = new CopyOnWriteArrayList<>();
+  volatile int endStatus = 204;
+  volatile String endError = "";
   volatile int lifetimeSeconds = 300;
   volatile int refreshStatus = 200;
   volatile int exchangeStatus = 200;
@@ -56,6 +59,7 @@ final class FakeOidc implements AutoCloseable {
     server.createContext("/jwks", x -> json(x, 200, new JWKSet(key.toPublicJWK()).toString()));
     server.createContext("/authorize", this::authorize);
     server.createContext("/token", this::token);
+    server.createContext("/end-session", this::endSession);
     server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
     server.start();
   }
@@ -67,6 +71,7 @@ final class FakeOidc implements AutoCloseable {
   private String discovery() {
     return """
     {"issuer":"%1$s","authorization_endpoint":"%1$s/authorize","token_endpoint":"%1$s/token",\
+    "end_session_endpoint":"%1$s/end-session",\
     "jwks_uri":"%1$s/jwks","response_types_supported":["code"],\
     "subject_types_supported":["public"],"code_challenge_methods_supported":["S256"],\
     "id_token_signing_alg_values_supported":["RS256"]}\
@@ -85,6 +90,16 @@ final class FakeOidc implements AutoCloseable {
     exchange.getResponseHeaders().add("Location", location);
     exchange.sendResponseHeaders(302, -1);
     exchange.close();
+  }
+
+  private void endSession(HttpExchange exchange) throws IOException {
+    ended.add(form(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+    if (endStatus == 204) {
+      exchange.sendResponseHeaders(204, -1);
+      exchange.close();
+    } else {
+      json(exchange, endStatus, "{\"error\":\"" + endError + "\"}");
+    }
   }
 
   private void token(HttpExchange exchange) throws IOException {

@@ -71,6 +71,9 @@ class NativeSmokeIT {
             .isEqualTo("Bearer for-account-service-from-access-2");
         var stolen = java.util.Objects.requireNonNull(browser.cookies.get("SESSION"));
         browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
+        assertThat(oidc.ended)
+            .extracting(form -> form.get("refresh_token"))
+            .containsExactly("refresh-2");
         browser.cookies.put("SESSION", stolen);
         assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
         assertThat(runHealthcheck(port)).isZero();
