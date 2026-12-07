@@ -33,7 +33,7 @@ final class TraceLoggingFilter implements Ordered {
     }
   }
 
-  private record TraceId(String value) implements ThreadPropagatedContextElement<@Nullable String> {
+  record TraceId(String value) implements ThreadPropagatedContextElement<@Nullable String> {
 
     @Override
     public @Nullable String updateThreadContext() {

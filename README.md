@@ -36,7 +36,7 @@ task image -- hello-service native
 
 Every service traces its requests, measures itself and puts `traceId` and `requestId` in its JSON
 logs. Query strings are left out of traces, and the BFF starts its own trace instead of continuing one
-the browser names. Nothing is exported until a collector is configured:
+the browser names. Nothing is exported until a collector is configured, with environment variables:
 
 | Variable | Value |
 | --- | --- |

@@ -8,6 +8,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpServer;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.core.propagation.MutablePropagatedContext;
+import io.micronaut.core.propagation.PropagatedContext;
 import io.micronaut.runtime.server.EmbeddedServer;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -21,11 +23,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 class TelemetryTest {
 
@@ -36,10 +40,21 @@ class TelemetryTest {
   void offByDefault() throws IOException, InterruptedException {
     var received = new CopyOnWriteArrayList<Map.Entry<String, String>>();
     var collector = collector(received);
+    // Everything points at the collector and pushes often; only the switches are left alone.
     try (var server =
         ApplicationContext.run(
-            EmbeddedServer.class, Map.of("otel.exporter.otlp.endpoint", url(collector)))) {
+            EmbeddedServer.class,
+            Map.of(
+                "otel.exporter.otlp.endpoint",
+                url(collector),
+                "otel.bsp.schedule.delay",
+                "100",
+                "micronaut.metrics.export.otlp.url",
+                url(collector) + "/v1/metrics",
+                "micronaut.metrics.export.otlp.step",
+                "PT1S"))) {
       get(server.getURI().resolve("/probe/log"));
+      Thread.sleep(2_500);
       assertThat(get(server.getURI().resolve("/metrics")).statusCode()).isEqualTo(404);
     } finally {
       // Closing the server above would have flushed anything waiting to be sent.
@@ -75,16 +90,44 @@ class TelemetryTest {
   }
 
   @Test
-  @DisplayName("the environment's resource attributes are kept next to the service's name")
-  void resourceAttributes() {
-    var name = "service.name=${micronaut.application.name:unknown_service}";
+  @DisplayName("traces and metrics get the same service name, and the other attributes are kept")
+  void serviceName() {
+    var resource = "micronaut.metrics.export.otlp.resourceAttributes";
+    var own = "service.name=${micronaut.application.name:unknown_service}";
 
-    assertThat(TelemetryDefaults.metricsResource(null)).isEqualTo(name);
-    assertThat(TelemetryDefaults.metricsResource(" ")).isEqualTo(name);
-    assertThat(TelemetryDefaults.metricsResource("deployment.environment=test"))
-        .isEqualTo(name + ",deployment.environment=test");
-    assertThat(TelemetryDefaults.metricsResource("a=b, service.name=other"))
-        .isEqualTo("a=b, service.name=other");
+    assertThat(TelemetryDefaults.defaults(null, null))
+        .containsEntry(resource, own)
+        .doesNotContainKey("otel.service.name");
+    assertThat(TelemetryDefaults.defaults(" ", "a=b"))
+        .containsEntry(resource, own + ",a=b")
+        .doesNotContainKey("otel.service.name");
+    assertThat(TelemetryDefaults.defaults(null, "a=b, service.name=listed"))
+        .containsEntry(resource, "service.name=listed,a=b")
+        .containsEntry("otel.service.name", "listed");
+    assertThat(TelemetryDefaults.defaults("named", "service.name=listed,a=b"))
+        .containsEntry(resource, "service.name=named,a=b")
+        .containsEntry("otel.service.name", "named");
+  }
+
+  @Test
+  @DisplayName("a trace id leaves the logging context with its request")
+  void traceIdIsRemoved() {
+    var element = new TraceLoggingFilter.TraceId(TRACE_ID);
+
+    var previous = element.updateThreadContext();
+    assertThat(MDC.get("traceId")).isEqualTo(TRACE_ID);
+    element.restoreThreadContext(previous);
+    assertThat(MDC.get("traceId")).isNull();
+  }
+
+  @Test
+  @DisplayName("without a span, as on health checks, no trace id is added")
+  void noSpanNoTraceId() {
+    var context = MutablePropagatedContext.of(PropagatedContext.empty());
+
+    new TraceLoggingFilter().begin(context);
+
+    assertThat(Objects.requireNonNull(context.getContext()).getAllElements()).isEmpty();
   }
 
   @Test
@@ -107,6 +150,7 @@ class TelemetryTest {
                   "micronaut.metrics.export.otlp.step", "PT1S"))) {
         get(server.getURI().resolve("/health"));
         get(server.getURI().resolve("/probe/log?code=query-marker"));
+        get(server.getURI().resolve("/probe/call"));
         var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (System.nanoTime() < deadline
             && !(sent(received, "/v1/traces") && sent(received, "/v1/metrics"))) {
@@ -125,8 +169,8 @@ class TelemetryTest {
             .map(Map.Entry::getValue)
             .collect(Collectors.joining());
     assertThat(traces)
-        .contains("/probe/log", "url.query", "REDACTED")
-        .doesNotContain("/health", "query-marker");
+        .contains("/probe/log", "url.query", "url.full", "?REDACTED")
+        .doesNotContain("/health", "query-marker", "client-marker");
   }
 
   private static HttpServer collector(List<Map.Entry<String, String>> received) throws IOException {
