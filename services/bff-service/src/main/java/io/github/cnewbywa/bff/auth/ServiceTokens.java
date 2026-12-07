@@ -23,19 +23,19 @@ import java.util.function.Predicate;
 public class ServiceTokens {
 
   private static final long EARLY_SECONDS = 30;
-  private static final int LOCKS = 64;
+  private static final int LOCK_COUNT = 64;
   // Nothing may wait for ever: calls of other sessions can share a lock.
   private static final long LOCK_SECONDS = 15;
   private static final long STORE_SECONDS = 5;
 
   private final TokenClient tokens;
   private final SessionStore<Session> sessions;
-  private final ReentrantLock[] locks = new ReentrantLock[LOCKS];
+  private final ReentrantLock[] refreshLocks = new ReentrantLock[LOCK_COUNT];
 
   ServiceTokens(TokenClient tokens, SessionStore<Session> sessions) {
     this.tokens = tokens;
     this.sessions = sessions;
-    Arrays.setAll(locks, i -> new ReentrantLock());
+    Arrays.setAll(refreshLocks, i -> new ReentrantLock());
   }
 
   public String forAudience(Session session, Authentication authentication, String audience) {
@@ -92,8 +92,16 @@ public class ServiceTokens {
    */
   private Authentication renewed(
       Session request, Authentication authentication, Predicate<Authentication> usable) {
-    var lock = locks[Math.floorMod(request.getId().hashCode(), LOCKS)];
-    acquire(lock);
+    var lock = refreshLocks[Math.floorMod(request.getId().hashCode(), LOCK_COUNT)];
+    try {
+      if (!lock.tryLock(LOCK_SECONDS, TimeUnit.SECONDS)) {
+        throw new TokenException(
+            TokenException.Reason.UNAVAILABLE, "timed out waiting to refresh the token");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new TokenException("interrupted while waiting to refresh the token", e);
+    }
     try {
       var latest =
           stored(sessions.findSession(request.getId()))
@@ -106,18 +114,6 @@ public class ServiceTokens {
       return updated;
     } finally {
       lock.unlock();
-    }
-  }
-
-  private static void acquire(ReentrantLock lock) {
-    try {
-      if (!lock.tryLock(LOCK_SECONDS, TimeUnit.SECONDS)) {
-        throw new TokenException(
-            TokenException.Reason.UNAVAILABLE, "timed out waiting to refresh the token");
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new TokenException("interrupted while waiting to refresh the token", e);
     }
   }
 
