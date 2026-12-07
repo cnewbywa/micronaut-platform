@@ -1,0 +1,4 @@
+# Shell scripts and everything else keep LF on every checkout; a CR breaks them.
+* text=auto eol=lf
+# Stored with CRLF, as the Maven wrapper ships it; left exactly as it is.
+*.cmd -text

@@ -32,6 +32,33 @@ task native
 task image -- hello-service native
 ```
 
+## Run one service from source
+
+```bash
+task dev -- account-service
+```
+
+This starts the stack from the `deploy` clone, puts a forwarder in that service's place and runs the
+service here, rebuilding it when you save. Changes under `platform/` need a restart. Only one runs
+at a time. Stop it with Ctrl-C. Until `task up` puts the service's image back, the stack keeps sending
+its traffic, tokens and session cookies included, to that port on your machine.
+
+A service's port and settings are in `services/<name>/dev.env`; without one it listens on 8090.
+
+## Operating systems
+
+The services run on Linux, and CI builds and tests on Linux only. Setting up and working on them
+should be possible on other systems too, without depending on one system or distribution.
+
+| Your machine | Status |
+| --- | --- |
+| Linux, including WSL2 | Used and tested |
+| macOS | Best effort: the scripts avoid GNU-only tools, but the build and `task dev` are untried |
+| Windows (Git Bash) | Best effort, the same as macOS. WSL2 is the safer choice |
+
+`task dev` also runs the scripts in `deploy`, so keep that clone up to date. `task setup` (in
+`.github`) installs tools on Linux only; elsewhere, install Java 25, Docker and Task yourself.
+
 ## Telemetry
 
 Every service traces its requests, measures itself and puts `traceId` and `requestId` in its JSON
