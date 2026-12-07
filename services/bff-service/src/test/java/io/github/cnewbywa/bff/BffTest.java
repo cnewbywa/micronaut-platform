@@ -117,6 +117,7 @@ class BffTest implements TestPropertyProvider {
     oidc.ended.clear();
     oidc.endStatus = 204;
     oidc.endError = "";
+    oidc.withoutRefreshToken = false;
     backendDelayMillis = 0;
   }
 
@@ -485,6 +486,20 @@ class BffTest implements TestPropertyProvider {
 
       assertThat(logOut(browser).statusCode()).isLessThan(400);
 
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName("a session without a refresh token can still be logged out of")
+  void logoutWithoutRefreshToken() throws Exception {
+    oidc.withoutRefreshToken = true;
+    try (var browser = browser()) {
+      browser.signIn();
+
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+
+      assertThat(oidc.ended).isEmpty();
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
     }
   }

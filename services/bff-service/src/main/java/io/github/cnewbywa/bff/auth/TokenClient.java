@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Calls Keycloak: token refresh, token exchange (RFC 8693) and the end of a session. */
 @Singleton
@@ -24,6 +26,8 @@ class TokenClient {
 
   private static final String ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+  private static final Logger LOG = LoggerFactory.getLogger(TokenClient.class);
 
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
   private final ObjectMapper mapper;
@@ -63,18 +67,36 @@ class TokenClient {
   }
 
   /**
-   * Ends the person's session at the provider, so that the next sign-in asks for them again. A
-   * session that has already ended counts as done.
+   * Ends the person's session at the provider, so that the next sign-in asks for them again.
+   * Keycloak accepts any refresh token of the session, also a spent or expired one (the realm must
+   * keep allowing reuse), and answers success when the session is already gone.
    */
   void endSession(String refreshToken) {
-    var request =
-        form(URI.create(discovery().endSessionEndpoint()), Map.of("refresh_token", refreshToken));
-    var response = send(request);
-    var status = response.statusCode();
-    var alreadyEnded = status == 400 && response.body().contains("\"invalid_grant\"");
-    if (status != 200 && status != 204 && !alreadyEnded) {
+    var endpoint = discovery().endSessionEndpoint();
+    if (endpoint == null) {
       throw new TokenException(
-          TokenException.Reason.UNAVAILABLE, "the identity provider answered " + status);
+          TokenException.Reason.UNAVAILABLE, "the identity provider names no end_session_endpoint");
+    }
+    var response = send(form(URI.create(endpoint), Map.of("refresh_token", refreshToken)));
+    var status = response.statusCode();
+    if (status == 200 || status == 204) {
+      return;
+    }
+    if (status == 400 && "invalid_grant".equals(errorCode(response.body()))) {
+      // The provider does not know the token: trying again could not end anything.
+      LOG.warn("The identity provider did not recognise the session it was asked to end");
+      return;
+    }
+    throw new TokenException(
+        TokenException.Reason.UNAVAILABLE, "the identity provider answered " + status);
+  }
+
+  private @Nullable String errorCode(String body) {
+    try {
+      var answer = mapper.readValue(body, ErrorResponse.class);
+      return answer == null ? null : answer.error();
+    } catch (IOException notJson) {
+      return null;
     }
   }
 

@@ -34,6 +34,7 @@ final class FakeOidc implements AutoCloseable {
   final List<Map<String, String>> grants = new CopyOnWriteArrayList<>();
   final List<Map<String, String>> ended = new CopyOnWriteArrayList<>();
   volatile int endStatus = 204;
+  volatile boolean withoutRefreshToken;
   volatile String endError = "";
   volatile int lifetimeSeconds = 300;
   volatile int refreshStatus = 200;
@@ -115,10 +116,13 @@ final class FakeOidc implements AutoCloseable {
           exchange,
           200,
           """
-          {"access_token":"access-1","refresh_token":"refresh-1","token_type":"Bearer",\
+          {"access_token":"access-1",%s"token_type":"Bearer",\
           "expires_in":%d,"id_token":"%s"}\
           """
-              .formatted(lifetimeSeconds, idToken()));
+              .formatted(
+                  withoutRefreshToken ? "" : "\"refresh_token\":\"refresh-1\",",
+                  lifetimeSeconds,
+                  idToken()));
     } else if ("refresh_token".equals(type)) {
       pause(refreshDelayMillis);
       if (refreshStatus != 200) {

@@ -66,7 +66,10 @@ class LogoutFilter implements Ordered {
             .get(SecurityFilter.AUTHENTICATION.toString(), Authentication.class)
             .map(a -> SessionTokens.text(a, SessionTokens.REFRESH_TOKEN))
             .orElse(null);
-    if (refresh != null) {
+    if (refresh == null) {
+      // The provider's session cannot be named. Refusing would only keep the person signed in here.
+      LOG.warn("Logging out without a refresh token: the provider's session stays");
+    } else {
       try {
         tokens.endSession(refresh);
       } catch (TokenException e) {
