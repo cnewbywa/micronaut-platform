@@ -33,6 +33,9 @@ final class FakeOidc implements AutoCloseable {
 
   final List<Map<String, String>> grants = new CopyOnWriteArrayList<>();
   volatile int lifetimeSeconds = 300;
+  volatile int refreshStatus = 200;
+  volatile int exchangeStatus = 200;
+  volatile long refreshDelayMillis;
 
   private final RSAKey key;
   private final HttpServer server;
@@ -52,6 +55,7 @@ final class FakeOidc implements AutoCloseable {
     server.createContext("/jwks", x -> json(x, 200, new JWKSet(key.toPublicJWK()).toString()));
     server.createContext("/authorize", this::authorize);
     server.createContext("/token", this::token);
+    server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
     server.start();
   }
 
@@ -100,16 +104,33 @@ final class FakeOidc implements AutoCloseable {
           """
               .formatted(lifetimeSeconds, idToken()));
     } else if ("refresh_token".equals(type)) {
+      pause(refreshDelayMillis);
+      if (refreshStatus != 200) {
+        json(exchange, refreshStatus, "{\"error\":\"invalid_grant\"}");
+        return;
+      }
       json(
           exchange,
           200,
           "{\"access_token\":\"access-2\",\"refresh_token\":\"refresh-2\",\"expires_in\":300}");
     } else {
+      if (exchangeStatus != 200) {
+        json(exchange, exchangeStatus, "{\"error\":\"access_denied\"}");
+        return;
+      }
       json(
           exchange,
           200,
           "{\"access_token\":\"for-%s-from-%s\",\"expires_in\":300}"
               .formatted(grant.get("audience"), grant.get("subject_token")));
+    }
+  }
+
+  private static void pause(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
     }
   }
 

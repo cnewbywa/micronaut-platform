@@ -81,6 +81,9 @@ class BffTest implements TestPropertyProvider {
     backendCalls.clear();
     oidc.grants.clear();
     oidc.lifetimeSeconds = 300;
+    oidc.refreshStatus = 200;
+    oidc.exchangeStatus = 200;
+    oidc.refreshDelayMillis = 0;
   }
 
   @AfterAll
@@ -167,6 +170,49 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName("parallel calls on an expired token refresh it once and all succeed")
+  void refreshesOnceInParallel() throws Exception {
+    oidc.lifetimeSeconds = 1;
+    oidc.refreshDelayMillis = 300;
+    try (var browser = browser();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+      browser.signIn();
+
+      var calls = new ArrayList<java.util.concurrent.Future<Integer>>();
+      for (int i = 0; i < 4; i++) {
+        calls.add(pool.submit(() -> browser.send("GET", "/api/accounts/me", null).statusCode()));
+      }
+      for (var call : calls) {
+        assertThat(call.get()).isEqualTo(200);
+      }
+
+      assertThat(oidc.grantTypes()).filteredOn("refresh_token"::equals).hasSize(1);
+      assertThat(backendCalls).hasSize(4).allMatch(c -> c.contains("from-access-2"));
+    }
+  }
+
+  @Test
+  @DisplayName("only a rejected refresh asks for a new sign-in; provider trouble does not")
+  void providerFailures() throws Exception {
+    oidc.lifetimeSeconds = 1;
+    try (var browser = browser()) {
+      browser.signIn();
+
+      oidc.refreshStatus = 400;
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(401);
+      oidc.refreshStatus = 500;
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(503);
+      oidc.refreshStatus = 200;
+      oidc.exchangeStatus = 403;
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(502);
+      oidc.exchangeStatus = 500;
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(503);
+
+      assertThat(backendCalls).isEmpty();
+    }
+  }
+
+  @Test
   @DisplayName("changing requests need the CSRF header and must not come from another site")
   void csrf() throws Exception {
     try (var browser = browser()) {
@@ -196,8 +242,16 @@ class BffTest implements TestPropertyProvider {
       browser.signIn();
 
       assertThat(browser.send("GET", "/api/nothing/here", null).statusCode()).isEqualTo(404);
-      assertThat(browser.send("GET", "/api/accounts/%2e%2e/admin", null).statusCode())
-          .isGreaterThanOrEqualTo(400);
+      for (var path :
+          new String[] {
+            "/api/accounts/%2e%2e/admin",
+            "/api/accounts/a/%2E%2E/%2E%2E/x",
+            "/api/accounts/%2e%2e%2fadmin"
+          }) {
+        assertThat(browser.send("GET", path, null).statusCode())
+            .as(path)
+            .isGreaterThanOrEqualTo(400);
+      }
       assertThat(backendCalls).isEmpty();
     }
   }

@@ -6,7 +6,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 /** A tiny browser: keeps the cookies of one site and follows no redirects by itself. */
 final class Browser implements AutoCloseable {
 
-  final Map<String, String> cookies = new LinkedHashMap<>();
+  final Map<String, String> cookies = new java.util.concurrent.ConcurrentHashMap<>();
   private final HttpClient http = HttpClient.newHttpClient();
   private final String base;
 

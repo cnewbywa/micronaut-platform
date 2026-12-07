@@ -44,7 +44,10 @@ class TokenClient {
   }
 
   TokenResponse refresh(String refreshToken) {
-    return post(Map.of("grant_type", "refresh_token", "refresh_token", refreshToken));
+    // A 400 to a refresh means the grant itself is no good any more (invalid_grant).
+    return post(
+        Map.of("grant_type", "refresh_token", "refresh_token", refreshToken),
+        TokenException.Reason.SIGN_IN_AGAIN);
   }
 
   /** A token for one target service only, in exchange for the person's own. */
@@ -55,10 +58,11 @@ class TokenClient {
             "subject_token", accessToken,
             "subject_token_type", ACCESS_TOKEN_TYPE,
             "requested_token_type", ACCESS_TOKEN_TYPE,
-            "audience", audience));
+            "audience", audience),
+        TokenException.Reason.REFUSED);
   }
 
-  private TokenResponse post(Map<String, String> grant) {
+  private TokenResponse post(Map<String, String> grant, TokenException.Reason onBadRequest) {
     var form = new LinkedHashMap<>(grant);
     form.put("client_id", clientId);
     form.put("client_secret", clientSecret);
@@ -72,7 +76,7 @@ class TokenClient {
             .header("Content-Type", "application/x-www-form-urlencoded")
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
-    return read(request, TokenResponse.class);
+    return read(request, TokenResponse.class, onBadRequest);
   }
 
   private URI tokenEndpoint() {
@@ -82,18 +86,23 @@ class TokenClient {
           HttpRequest.newBuilder(URI.create(issuer + "/.well-known/openid-configuration"))
               .timeout(TIMEOUT)
               .build();
-      known = URI.create(read(request, Discovery.class).tokenEndpoint());
+      known =
+          URI.create(
+              read(request, Discovery.class, TokenException.Reason.UNAVAILABLE).tokenEndpoint());
       endpoint = known;
     }
     return known;
   }
 
-  private <T> T read(HttpRequest request, Class<T> type) {
+  private <T> T read(HttpRequest request, Class<T> type, TokenException.Reason onBadRequest) {
     try {
       var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-      if (response.statusCode() != 200) {
-        // The body of an error holds no token, but may echo input: log the status only.
-        throw new TokenException("the identity provider answered " + response.statusCode());
+      var status = response.statusCode();
+      if (status != 200) {
+        // The body of an error holds no token, but may echo input: report the status only.
+        var refused = status == 400 ? onBadRequest : TokenException.Reason.REFUSED;
+        var reason = status >= 500 ? TokenException.Reason.UNAVAILABLE : refused;
+        throw new TokenException(reason, "the identity provider answered " + status);
       }
       return Objects.requireNonNull(mapper.readValue(response.body(), type));
     } catch (IOException e) {

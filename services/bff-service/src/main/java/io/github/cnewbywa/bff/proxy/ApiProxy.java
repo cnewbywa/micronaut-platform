@@ -43,6 +43,8 @@ import org.jspecify.annotations.Nullable;
 class ApiProxy {
 
   private static final Duration TIMEOUT = Duration.ofSeconds(30);
+  private static final String PATH = "[A-Za-z0-9._~!$&'()*+,;=:@%/-]*";
+  private static final String QUERY = "[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*";
 
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
   private final Map<String, Target> targets;
@@ -110,12 +112,12 @@ class ApiProxy {
     if (target == null || target.getUrl() == null || target.getAudience() == null) {
       throw new HttpStatusException(HttpStatus.NOT_FOUND, "No such API.");
     }
-    var uri = destination(target.getUrl(), request.getUri());
+    var uri = destination(target.getUrl(), target.getName(), request.getUri());
     String token;
     try {
       token = tokens.forAudience(session, authentication, target.getAudience());
     } catch (TokenException e) {
-      throw new HttpStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again.");
+      throw failure(e);
     }
     var outgoing =
         java.net.http.HttpRequest.newBuilder(uri)
@@ -146,19 +148,45 @@ class ApiProxy {
     }
   }
 
+  /** Only a session that cannot continue asks for a new sign-in; provider trouble does not. */
+  private static HttpStatusException failure(TokenException e) {
+    return switch (e.reason()) {
+      case SIGN_IN_AGAIN ->
+          new HttpStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again.");
+      case REFUSED ->
+          new HttpStatusException(HttpStatus.BAD_GATEWAY, "The sign-in service refused the call.");
+      case UNAVAILABLE ->
+          new HttpStatusException(
+              HttpStatus.SERVICE_UNAVAILABLE, "The sign-in service is not available.");
+    };
+  }
+
   /**
-   * The same path and query on the target; dot segments could leave the API, so they are refused.
+   * The same path and query on the target. The address comes from configuration only; what the
+   * browser chose must be plain URL characters, and dot segments, which could leave the API, are
+   * refused.
    */
-  private static URI destination(String base, URI requested) {
+  private static URI destination(String base, String service, URI requested) {
+    var prefix = "/api/" + service + "/";
     var path = requested.getRawPath();
-    var decoded = requested.getPath();
-    for (var segment : decoded.split("/", -1)) {
+    var query = requested.getRawQuery();
+    if (!path.startsWith(prefix) || (query != null && !query.matches(QUERY))) {
+      throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Bad path.");
+    }
+    var rest = path.substring(prefix.length());
+    if (!rest.matches(PATH) || hasDotSegment(requested.getPath())) {
+      throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Bad path.");
+    }
+    return URI.create(base + prefix + rest + (query == null ? "" : "?" + query));
+  }
+
+  private static boolean hasDotSegment(String decodedPath) {
+    for (var segment : decodedPath.split("/", -1)) {
       if (".".equals(segment) || "..".equals(segment)) {
-        throw new HttpStatusException(HttpStatus.BAD_REQUEST, "Bad path.");
+        return true;
       }
     }
-    var query = requested.getRawQuery();
-    return URI.create(base + path + (query == null ? "" : "?" + query));
+    return false;
   }
 
   @PreDestroy
