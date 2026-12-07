@@ -22,6 +22,8 @@ import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.session.Session;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.context.Context;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.net.URI;
@@ -51,10 +53,12 @@ class ApiProxy {
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
   private final Map<String, Target> targets;
   private final ServiceTokens tokens;
+  private final OpenTelemetry telemetry;
 
-  ApiProxy(List<Target> targets, ServiceTokens tokens) {
+  ApiProxy(List<Target> targets, ServiceTokens tokens, OpenTelemetry telemetry) {
     this.targets = targets.stream().collect(Collectors.toMap(Target::getName, Function.identity()));
     this.tokens = tokens;
+    this.telemetry = telemetry;
   }
 
   @Get("/{service}/{+path}")
@@ -136,6 +140,11 @@ class ApiProxy {
         outgoing.header(header, value);
       }
     }
+    // This client is not instrumented: say here which trace the call belongs to.
+    telemetry
+        .getPropagators()
+        .getTextMapPropagator()
+        .inject(Context.current(), outgoing, java.net.http.HttpRequest.Builder::setHeader);
     try {
       var answer =
           http.send(outgoing.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray());

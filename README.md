@@ -32,6 +32,18 @@ task native
 task image -- hello-service native
 ```
 
+## Telemetry
+
+Every service traces its requests, measures itself and puts `traceId` and `requestId` in its JSON
+logs. Query strings are left out of traces, and the BFF starts its own trace instead of continuing one
+the browser names. Nothing is exported until a collector is configured, with environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the collector's OTLP/HTTP address, for example `http://collector:4318` |
+| `OTEL_TRACES_EXPORTER` | `otlp` |
+| `MICRONAUT_METRICS_EXPORT_OTLP_ENABLED` | `true` |
+
 ## Pull requests
 
 Every change reaches `main` through a pull request. It must pass the build and tests with the

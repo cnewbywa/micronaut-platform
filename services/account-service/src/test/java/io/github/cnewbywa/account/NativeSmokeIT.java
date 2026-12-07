@@ -2,6 +2,7 @@ package io.github.cnewbywa.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.cnewbywa.platform.test.FakeCollector;
 import io.github.cnewbywa.platform.test.FakeIdentityProvider;
 import io.github.cnewbywa.platform.test.SharedPostgres;
 import java.io.IOException;
@@ -21,8 +22,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /**
  * Starts the native binary against a real database and a fake identity provider, and signs in. This
- * covers token validation, Flyway and Micronaut Data in the native image. Runs only with the native
- * profile.
+ * covers token validation, Flyway, Micronaut Data and the export of traces and metrics in the
+ * native image. Runs only with the native profile.
  */
 @Tag("native")
 @EnabledIfSystemProperty(named = "native.binary", matches = ".+")
@@ -37,6 +38,7 @@ class NativeSmokeIT {
     }
     var database = SharedPostgres.newDatabase("account_native");
     try (var identity = new FakeIdentityProvider("account-service");
+        var collector = new FakeCollector();
         var client = HttpClient.newHttpClient()) {
       var builder = new ProcessBuilder(System.getProperty("native.binary")).inheritIO();
       var env = builder.environment();
@@ -51,6 +53,7 @@ class NativeSmokeIT {
       env.put(
           "KEYCLOAK_ISSUER",
           identityProperties.get("micronaut.security.token.jwt.claims-validators.issuer"));
+      env.putAll(collector.environment());
       var process = builder.start();
       try {
         var base = URI.create("http://localhost:" + port);
@@ -61,6 +64,7 @@ class NativeSmokeIT {
             .contains("\"handle\":\"anne\"");
         assertThat(await(client, base.resolve("/api/accounts/me"), null, 401, process)).isNotNull();
         assertThat(runHealthcheck(port)).isZero();
+        assertThat(collector.await()).contains("/v1/traces", "/v1/metrics");
       } finally {
         process.destroy();
       }

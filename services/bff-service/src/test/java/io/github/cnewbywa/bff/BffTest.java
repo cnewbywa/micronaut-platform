@@ -280,6 +280,35 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName("a trace starts at the BFF: the browser's trace headers do not reach the backend")
+  void tracePropagation() throws Exception {
+    var browserTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
+    try (var browser = browser()) {
+      browser.signIn();
+
+      var answer =
+          browser.send(
+              "GET",
+              "/api/accounts/things",
+              null,
+              "traceparent",
+              "00-" + browserTrace + "-00f067aa0ba902b7-00",
+              "tracestate",
+              "vendor=value",
+              "baggage",
+              "tenant=other");
+
+      assertThat(answer.statusCode()).isEqualTo(200);
+      var forwarded = backendHeaders.getFirst();
+      assertThat(forwarded).doesNotContainKeys("tracestate", "baggage");
+      // Its own trace, and sampled although the browser asked for the opposite.
+      assertThat(forwarded.get("traceparent"))
+          .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]")
+          .doesNotContain(browserTrace);
+    }
+  }
+
+  @Test
   @DisplayName("POST, PATCH and DELETE are forwarded, with only the allowed headers")
   void otherMethodsAndHeaders() throws Exception {
     try (var browser = browser()) {
