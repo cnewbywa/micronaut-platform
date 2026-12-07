@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.serde.ObjectMapper;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +30,9 @@ class LogoutFilterTest {
   private static CompletableFuture<MutableHttpResponse<?>> logout(CompletableFuture<Void> end) {
     var request = HttpRequest.POST("/logout", "{}");
     request.setAttribute(LogoutFilter.class.getName() + ".sessionId", "abc");
-    return new LogoutFilter(endingWith(end))
+    // Recording does not call the provider.
+    var tokens = new TokenClient(ObjectMapper.getDefault(), "http://unused.invalid", "bff", "none");
+    return new LogoutFilter(endingWith(end), tokens)
         .record(request, HttpResponse.ok())
         .toCompletableFuture();
   }

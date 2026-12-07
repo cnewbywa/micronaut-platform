@@ -17,20 +17,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Calls Keycloak's token endpoint: refresh and token exchange (RFC 8693). */
+/** Calls Keycloak: token refresh, token exchange (RFC 8693) and the end of a session. */
 @Singleton
 class TokenClient {
 
   private static final String ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
   private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
+  private static final Logger LOG = LoggerFactory.getLogger(TokenClient.class);
+
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
   private final ObjectMapper mapper;
   private final String issuer;
   private final String clientId;
   private final String clientSecret;
-  private volatile @Nullable URI endpoint;
+  private volatile @Nullable Discovery discovered;
 
   TokenClient(
       ObjectMapper mapper,
@@ -62,41 +66,77 @@ class TokenClient {
         TokenException.Reason.REFUSED);
   }
 
+  /**
+   * Ends the person's session at the provider, so that the next sign-in asks for them again.
+   * Keycloak accepts any refresh token of the session, also a spent or expired one (the realm must
+   * keep allowing reuse), and answers success when the session is already gone.
+   */
+  void endSession(String refreshToken) {
+    var endpoint = discovery().endSessionEndpoint();
+    if (endpoint == null) {
+      throw new TokenException(
+          TokenException.Reason.UNAVAILABLE, "the identity provider names no end_session_endpoint");
+    }
+    var response = send(form(URI.create(endpoint), Map.of("refresh_token", refreshToken)));
+    var status = response.statusCode();
+    if (status == 200 || status == 204) {
+      return;
+    }
+    if (status == 400 && "invalid_grant".equals(errorCode(response.body()))) {
+      // The provider does not know the token: trying again could not end anything.
+      LOG.warn("The identity provider did not recognise the session it was asked to end");
+      return;
+    }
+    throw new TokenException(
+        TokenException.Reason.UNAVAILABLE, "the identity provider answered " + status);
+  }
+
+  private @Nullable String errorCode(String body) {
+    try {
+      var answer = mapper.readValue(body, ErrorResponse.class);
+      return answer == null ? null : answer.error();
+    } catch (IOException notJson) {
+      return null;
+    }
+  }
+
   private TokenResponse post(Map<String, String> grant, TokenException.Reason onBadRequest) {
-    var form = new LinkedHashMap<>(grant);
+    var request = form(URI.create(discovery().tokenEndpoint()), grant);
+    return read(request, TokenResponse.class, onBadRequest);
+  }
+
+  /** A request this client authenticates itself in. */
+  private HttpRequest form(URI target, Map<String, String> values) {
+    var form = new LinkedHashMap<>(values);
     form.put("client_id", clientId);
     form.put("client_secret", clientSecret);
     var body =
         form.entrySet().stream()
             .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
             .collect(Collectors.joining("&"));
-    var request =
-        HttpRequest.newBuilder(tokenEndpoint())
-            .timeout(TIMEOUT)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build();
-    return read(request, TokenResponse.class, onBadRequest);
+    return HttpRequest.newBuilder(target)
+        .timeout(TIMEOUT)
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .POST(HttpRequest.BodyPublishers.ofString(body))
+        .build();
   }
 
-  private URI tokenEndpoint() {
-    var known = endpoint;
+  private Discovery discovery() {
+    var known = discovered;
     if (known == null) {
       var request =
           HttpRequest.newBuilder(URI.create(issuer + "/.well-known/openid-configuration"))
               .timeout(TIMEOUT)
               .build();
-      known =
-          URI.create(
-              read(request, Discovery.class, TokenException.Reason.UNAVAILABLE).tokenEndpoint());
-      endpoint = known;
+      known = read(request, Discovery.class, TokenException.Reason.UNAVAILABLE);
+      discovered = known;
     }
     return known;
   }
 
   private <T> T read(HttpRequest request, Class<T> type, TokenException.Reason onBadRequest) {
+    var response = send(request);
     try {
-      var response = http.send(request, HttpResponse.BodyHandlers.ofString());
       var status = response.statusCode();
       if (status != 200) {
         // The body of an error holds no token, but may echo input: report the status only.
@@ -105,6 +145,14 @@ class TokenClient {
         throw new TokenException(reason, "the identity provider answered " + status);
       }
       return Objects.requireNonNull(mapper.readValue(response.body(), type));
+    } catch (IOException e) {
+      throw new TokenException("the identity provider's answer could not be read", e);
+    }
+  }
+
+  private HttpResponse<String> send(HttpRequest request) {
+    try {
+      return http.send(request, HttpResponse.BodyHandlers.ofString());
     } catch (IOException e) {
       throw new TokenException("the identity provider could not be reached", e);
     } catch (InterruptedException e) {

@@ -32,6 +32,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class FakeOidc implements AutoCloseable {
 
   final List<Map<String, String>> grants = new CopyOnWriteArrayList<>();
+  final List<Map<String, String>> ended = new CopyOnWriteArrayList<>();
+  volatile int endStatus = 204;
+  volatile boolean withoutRefreshToken;
+  volatile boolean withoutEndSession; // set before the first discovery: the BFF remembers it
+  volatile String endError = "";
   volatile int lifetimeSeconds = 300;
   volatile int refreshStatus = 200;
   volatile int exchangeStatus = 200;
@@ -56,6 +61,7 @@ final class FakeOidc implements AutoCloseable {
     server.createContext("/jwks", x -> json(x, 200, new JWKSet(key.toPublicJWK()).toString()));
     server.createContext("/authorize", this::authorize);
     server.createContext("/token", this::token);
+    server.createContext("/end-session", this::endSession);
     server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
     server.start();
   }
@@ -65,13 +71,15 @@ final class FakeOidc implements AutoCloseable {
   }
 
   private String discovery() {
+    var end = withoutEndSession ? "" : "\"end_session_endpoint\":\"" + issuer + "/end-session\",";
     return """
     {"issuer":"%1$s","authorization_endpoint":"%1$s/authorize","token_endpoint":"%1$s/token",\
+    %2$s\
     "jwks_uri":"%1$s/jwks","response_types_supported":["code"],\
     "subject_types_supported":["public"],"code_challenge_methods_supported":["S256"],\
     "id_token_signing_alg_values_supported":["RS256"]}\
     """
-        .formatted(issuer);
+        .formatted(issuer, end);
   }
 
   private void authorize(HttpExchange exchange) throws IOException {
@@ -87,6 +95,16 @@ final class FakeOidc implements AutoCloseable {
     exchange.close();
   }
 
+  private void endSession(HttpExchange exchange) throws IOException {
+    ended.add(form(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+    if (endStatus == 204) {
+      exchange.sendResponseHeaders(204, -1);
+      exchange.close();
+    } else {
+      json(exchange, endStatus, "{\"error\":\"" + endError + "\"}");
+    }
+  }
+
   private void token(HttpExchange exchange) throws IOException {
     var grant = form(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
     grants.add(grant);
@@ -100,10 +118,13 @@ final class FakeOidc implements AutoCloseable {
           exchange,
           200,
           """
-          {"access_token":"access-1","refresh_token":"refresh-1","token_type":"Bearer",\
+          {"access_token":"access-1",%s"token_type":"Bearer",\
           "expires_in":%d,"id_token":"%s"}\
           """
-              .formatted(lifetimeSeconds, idToken()));
+              .formatted(
+                  withoutRefreshToken ? "" : "\"refresh_token\":\"refresh-1\",",
+                  lifetimeSeconds,
+                  idToken()));
     } else if ("refresh_token".equals(type)) {
       pause(refreshDelayMillis);
       if (refreshStatus != 200) {

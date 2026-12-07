@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -113,6 +114,10 @@ class BffTest implements TestPropertyProvider {
     oidc.exchangeStatus = 200;
     oidc.refreshDelayMillis = 0;
     oidc.refusedSubjectToken = "";
+    oidc.ended.clear();
+    oidc.endStatus = 204;
+    oidc.endError = "";
+    oidc.withoutRefreshToken = false;
     backendDelayMillis = 0;
   }
 
@@ -417,6 +422,7 @@ class BffTest implements TestPropertyProvider {
 
       var forged = browser.send("POST", "/logout", "{}", "Content-Type", "application/json");
       assertThat(forged.statusCode()).isEqualTo(403);
+      assertThat(oidc.ended).as("a forged logout ends nothing at the provider").isEmpty();
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
 
       var out =
@@ -425,6 +431,94 @@ class BffTest implements TestPropertyProvider {
       browser.cookies.put("SESSION", stolen);
 
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  private HttpResponse<String> logOut(Browser browser) throws Exception {
+    return browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
+  }
+
+  @Test
+  @DisplayName("logout ends the session at the provider, with the newest refresh token")
+  void logoutAtProvider() throws Exception {
+    oidc.lifetimeSeconds = 1; // so the API call refreshes, which rotates the refresh token
+    try (var browser = browser()) {
+      browser.signIn();
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(200);
+
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+
+      assertThat(oidc.ended)
+          .containsExactly(
+              Map.of(
+                  "refresh_token", "refresh-2",
+                  "client_id", "bff",
+                  "client_secret", "test-secret"));
+    }
+  }
+
+  @Test
+  @DisplayName("if the provider can not end its session, the person is told and stays signed in")
+  void providerCanNotEnd() throws Exception {
+    try (var browser = browser()) {
+      browser.signIn();
+      for (var answer : new Object[][] {{500, "server_error"}, {400, "invalid_request"}}) {
+        oidc.endStatus = (int) answer[0];
+        oidc.endError = (String) answer[1];
+
+        assertThat(logOut(browser).statusCode()).as("%s", answer[1]).isEqualTo(503);
+        assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
+      }
+
+      oidc.endStatus = 204;
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName("a session the provider has already ended can still be logged out of")
+  void alreadyEndedAtProvider() throws Exception {
+    oidc.endStatus = 400;
+    oidc.endError = "invalid_grant";
+    try (var browser = browser()) {
+      browser.signIn();
+
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName("a session without a refresh token can still be logged out of")
+  void logoutWithoutRefreshToken() throws Exception {
+    oidc.withoutRefreshToken = true;
+    try (var browser = browser()) {
+      browser.signIn();
+
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+
+      assertThat(oidc.ended).isEmpty();
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName("logout without a session succeeds and asks nothing of the provider")
+  void logoutWithoutSession() throws Exception {
+    try (var browser = browser()) {
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertThat(oidc.ended).isEmpty();
+
+      browser.signIn();
+      var stolen = Objects.requireNonNull(browser.cookies.get("SESSION"));
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      oidc.ended.clear();
+      browser.cookies.put("SESSION", stolen);
+
+      assertThat(logOut(browser).statusCode()).as("a repeated logout").isLessThan(400);
+      assertThat(oidc.ended).isEmpty();
     }
   }
 
