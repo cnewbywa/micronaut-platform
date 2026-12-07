@@ -115,6 +115,16 @@ final class FakeOidc implements AutoCloseable {
           200,
           "{\"access_token\":\"access-2\",\"refresh_token\":\"refresh-2\",\"expires_in\":300}");
     } else {
+      var kind = "urn:ietf:params:oauth:token-type:access_token";
+      if (!"urn:ietf:params:oauth:grant-type:token-exchange".equals(grant.get("grant_type"))
+          || !"bff".equals(grant.get("client_id"))
+          || !"test-secret".equals(grant.get("client_secret"))
+          || !kind.equals(grant.get("subject_token_type"))
+          || !kind.equals(grant.get("requested_token_type"))
+          || !grant.containsKey("audience")) {
+        json(exchange, 400, "{\"error\":\"invalid_request\"}");
+        return;
+      }
       if (refusedSubjectToken.equals(grant.get("subject_token"))) {
         json(exchange, 400, "{\"error\":\"invalid_request\"}");
         return;

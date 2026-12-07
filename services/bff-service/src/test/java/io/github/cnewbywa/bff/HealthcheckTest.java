@@ -22,7 +22,11 @@ class HealthcheckTest implements TestPropertyProvider {
 
   @Override
   public Map<String, String> getProperties() {
-    return Map.of("redis.uri", SharedValkey.uri());
+    return Map.of(
+        "redis.uri",
+        SharedValkey.uri(),
+        "micronaut.security.oauth2.clients.keycloak.client-secret",
+        "test-secret");
   }
 
   @Inject EmbeddedServer server;

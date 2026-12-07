@@ -28,6 +28,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -43,10 +44,11 @@ import org.jspecify.annotations.Nullable;
 class ApiProxy {
 
   private static final Duration TIMEOUT = Duration.ofSeconds(30);
+  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
   private static final String PATH = "[A-Za-z0-9._~!$&'()*+,;=:@%/-]*";
   private static final String QUERY = "[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*";
 
-  private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+  private final HttpClient http = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
   private final Map<String, Target> targets;
   private final ServiceTokens tokens;
 
@@ -74,7 +76,7 @@ class ApiProxy {
   HttpResponse<byte[]> post(
       String service,
       HttpRequest<?> request,
-      @Body byte @Nullable [] body,
+      @Body @jakarta.annotation.Nullable byte[] body,
       Session session,
       Authentication authentication) {
     return forward(service, request, body, session, authentication);
@@ -85,7 +87,7 @@ class ApiProxy {
   HttpResponse<byte[]> put(
       String service,
       HttpRequest<?> request,
-      @Body byte @Nullable [] body,
+      @Body @jakarta.annotation.Nullable byte[] body,
       Session session,
       Authentication authentication) {
     return forward(service, request, body, session, authentication);
@@ -96,7 +98,7 @@ class ApiProxy {
   HttpResponse<byte[]> patch(
       String service,
       HttpRequest<?> request,
-      @Body byte @Nullable [] body,
+      @Body @jakarta.annotation.Nullable byte[] body,
       Session session,
       Authentication authentication) {
     return forward(service, request, body, session, authentication);
@@ -139,6 +141,12 @@ class ApiProxy {
           http.send(outgoing.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray());
       MutableHttpResponse<byte[]> response = HttpResponse.status(answer.statusCode(), "");
       answer.headers().firstValue("Content-Type").ifPresent(response::contentType);
+      // The answer is served from the origin that holds the session cookie: a browser must never
+      // run what a backend sends. Anything but JSON is offered as a download.
+      response.header("X-Content-Type-Options", "nosniff");
+      if (!isJson(answer.headers().firstValue("Content-Type").orElse(""))) {
+        response.header("Content-Disposition", "attachment");
+      }
       return response.body(answer.body());
     } catch (IOException e) {
       throw new HttpStatusException(HttpStatus.BAD_GATEWAY, "The service did not answer.");
@@ -146,6 +154,12 @@ class ApiProxy {
       Thread.currentThread().interrupt();
       throw new HttpStatusException(HttpStatus.BAD_GATEWAY, "The call was interrupted.");
     }
+  }
+
+  private static boolean isJson(String contentType) {
+    var type = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+    return "application/json".equals(type)
+        || (type.startsWith("application/") && type.endsWith("+json"));
   }
 
   /** Only a session that cannot continue asks for a new sign-in; provider trouble does not. */

@@ -13,8 +13,12 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +30,8 @@ import org.junit.jupiter.api.TestInstance;
 class BffTest implements TestPropertyProvider {
 
   private final FakeOidc oidc = new FakeOidc();
-  private final List<String> backendCalls = new ArrayList<>();
+  private final List<String> backendCalls = new CopyOnWriteArrayList<>();
+  private final List<Map<String, String>> backendHeaders = new CopyOnWriteArrayList<>();
   private final HttpServer backend = backend();
 
   @Inject EmbeddedServer server;
@@ -37,6 +42,10 @@ class BffTest implements TestPropertyProvider {
       http.createContext(
           "/",
           x -> {
+            var headers = new HashMap<String, String>();
+            x.getRequestHeaders()
+                .forEach((k, v) -> headers.put(k.toLowerCase(Locale.ROOT), v.getFirst()));
+            backendHeaders.add(headers);
             backendCalls.add(
                 x.getRequestMethod()
                     + " "
@@ -48,7 +57,10 @@ class BffTest implements TestPropertyProvider {
                     + " body="
                     + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             var bytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
-            x.getResponseHeaders().add("Content-Type", "application/json");
+            var html = x.getRequestURI().getPath().endsWith("/html");
+            x.getResponseHeaders().add("Content-Type", html ? "text/html" : "application/json");
+            x.getResponseHeaders().add("Set-Cookie", "backend=1");
+            x.getResponseHeaders().add("Location", "http://elsewhere.example/");
             x.sendResponseHeaders(
                 x.getRequestURI().getPath().endsWith("/missing") ? 404 : 200, bytes.length);
             x.getResponseBody().write(bytes);
@@ -73,12 +85,17 @@ class BffTest implements TestPropertyProvider {
         "redis.uri",
         SharedValkey.uri(),
         "bff.services.accounts.url",
-        "http://127.0.0.1:" + backend.getAddress().getPort());
+        "http://127.0.0.1:" + backend.getAddress().getPort(),
+        "bff.services.gone.url",
+        "http://127.0.0.1:1",
+        "bff.services.gone.audience",
+        "gone-service");
   }
 
   @BeforeEach
   void reset() {
     backendCalls.clear();
+    backendHeaders.clear();
     oidc.grants.clear();
     oidc.lifetimeSeconds = 300;
     oidc.refreshStatus = 200;
@@ -246,6 +263,98 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName("POST, PATCH and DELETE are forwarded, with only the allowed headers")
+  void otherMethodsAndHeaders() throws Exception {
+    try (var browser = browser()) {
+      browser.signIn();
+      var headers =
+          new String[] {
+            "X-CSRF", "1", "Content-Type", "application/json", "Accept", "application/json",
+            "Accept-Language", "fi", "X-Request-Id", "req-1", "X-Forwarded-For", "203.0.113.9",
+            "X-Other", "no"
+          };
+
+      for (var method : new String[] {"POST", "PATCH", "DELETE"}) {
+        var answer = browser.send(method, "/api/accounts/things", "{}", headers);
+        assertThat(answer.statusCode()).as(method).isEqualTo(200);
+        assertThat(answer.headers().allValues("Set-Cookie")).noneMatch(c -> c.contains("backend"));
+        assertThat(answer.headers().firstValue("Location")).isEmpty();
+      }
+      assertThat(browser.send("POST", "/api/accounts/empty", null, "X-CSRF", "1").statusCode())
+          .isEqualTo(200);
+
+      assertThat(backendCalls).hasSize(4);
+      assertThat(backendHeaders.getFirst())
+          .containsEntry("content-type", "application/json")
+          .containsEntry("accept-language", "fi")
+          .containsEntry("x-request-id", "req-1")
+          .doesNotContainKeys("x-csrf", "x-forwarded-for", "x-other", "cookie");
+    }
+  }
+
+  @Test
+  @DisplayName("a backend answer can not run in the browser; an unreachable backend is 502")
+  void backendAnswers() throws Exception {
+    try (var browser = browser()) {
+      browser.signIn();
+
+      var json = browser.send("GET", "/api/accounts/me", null);
+      var html = browser.send("GET", "/api/accounts/html", null);
+
+      assertThat(json.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+      assertThat(json.headers().firstValue("Content-Disposition")).isEmpty();
+      assertThat(html.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+      assertThat(html.headers().firstValue("Content-Disposition")).hasValue("attachment");
+      assertThat(browser.send("GET", "/api/gone/x", null).statusCode()).isEqualTo(502);
+    }
+  }
+
+  @Test
+  @DisplayName("a session id planted before sign-in is worth nothing afterwards")
+  void noSessionFixation() throws Exception {
+    try (var attacker = browser();
+        var victim = browser()) {
+      attacker.signIn();
+      var planted = Objects.requireNonNull(attacker.cookies.get("SESSION"));
+      victim.cookies.put("SESSION", planted);
+
+      victim.signIn();
+
+      assertThat(victim.cookies.get("SESSION")).isNotNull().isNotEqualTo(planted);
+      assertThat(victim.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
+      assertThat(attacker.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName("CSRF: wrong value, same-site, other methods and logout are refused")
+  void csrfVariants() throws Exception {
+    try (var browser = browser()) {
+      browser.signIn();
+      var path = "/api/accounts/me";
+
+      assertThat(browser.send("PUT", path, "{}", "X-CSRF", "yes").statusCode()).isEqualTo(403);
+      assertThat(
+              browser
+                  .send("PUT", path, "{}", "X-CSRF", "1", "Sec-Fetch-Site", "same-site")
+                  .statusCode())
+          .isEqualTo(403);
+      assertThat(browser.send("DELETE", path, null).statusCode()).isEqualTo(403);
+      assertThat(browser.send("PATCH", path, "{}").statusCode()).isEqualTo(403);
+      assertThat(
+              browser
+                  .send("POST", "/logout", "{}", "Content-Type", "application/json")
+                  .statusCode())
+          .isEqualTo(403);
+      assertThat(backendCalls).isEmpty();
+      for (var site : new String[] {"same-origin", "none"}) {
+        var ok = browser.send("PUT", path, "{}", "X-CSRF", "1", "Sec-Fetch-Site", site);
+        assertThat(ok.statusCode()).as(site).isEqualTo(200);
+      }
+    }
+  }
+
+  @Test
   @DisplayName("changing requests need the CSRF header and must not come from another site")
   void csrf() throws Exception {
     try (var browser = browser()) {
@@ -281,9 +390,7 @@ class BffTest implements TestPropertyProvider {
             "/api/accounts/a/%2E%2E/%2E%2E/x",
             "/api/accounts/%2e%2e%2fadmin"
           }) {
-        assertThat(browser.send("GET", path, null).statusCode())
-            .as(path)
-            .isGreaterThanOrEqualTo(400);
+        assertThat(browser.send("GET", path, null).statusCode()).as(path).isEqualTo(400);
       }
       assertThat(backendCalls).isEmpty();
     }

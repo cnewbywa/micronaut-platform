@@ -9,6 +9,9 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 
@@ -21,6 +24,9 @@ public class ServiceTokens {
 
   private static final long EARLY_SECONDS = 30;
   private static final int LOCKS = 64;
+  // Nothing may wait for ever: calls of other sessions can share a lock.
+  private static final long LOCK_SECONDS = 15;
+  private static final long STORE_SECONDS = 5;
 
   private final TokenClient tokens;
   private final SessionStore<Session> sessions;
@@ -59,7 +65,7 @@ public class ServiceTokens {
         // Signed out for good. Deleting the session would not do: the request's copy is saved again
         // when the request ends.
         session.remove(SecurityFilter.AUTHENTICATION.toString());
-        sessions.save(session).join();
+        stored(sessions.save(session));
       }
       throw e;
     }
@@ -87,21 +93,39 @@ public class ServiceTokens {
   private Authentication renewed(
       Session request, Authentication authentication, Predicate<Authentication> usable) {
     var lock = locks[Math.floorMod(request.getId().hashCode(), LOCKS)];
-    lock.lock();
+    acquire(lock);
     try {
-      var stored =
-          sessions
-              .findSession(request.getId())
-              .join()
-              .flatMap(s -> s.get(SecurityFilter.AUTHENTICATION.toString(), Authentication.class));
-      var latest = stored.orElse(authentication);
+      var latest =
+          stored(sessions.findSession(request.getId()))
+              .flatMap(s -> s.get(SecurityFilter.AUTHENTICATION.toString(), Authentication.class))
+              .orElse(authentication);
       var updated = usable.test(latest) ? latest : refresh(latest);
       request.put(SecurityFilter.AUTHENTICATION.toString(), updated);
       // Saved now, not at the end of the request, so that waiting calls see it.
-      sessions.save(request).join();
+      stored(sessions.save(request));
       return updated;
     } finally {
       lock.unlock();
+    }
+  }
+
+  private static void acquire(ReentrantLock lock) {
+    try {
+      if (!lock.tryLock(LOCK_SECONDS, TimeUnit.SECONDS)) {
+        throw new TokenException(
+            TokenException.Reason.UNAVAILABLE, "timed out waiting to refresh the token");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new TokenException("interrupted while waiting to refresh the token", e);
+    }
+  }
+
+  private static <T> T stored(CompletableFuture<T> operation) {
+    try {
+      return operation.orTimeout(STORE_SECONDS, TimeUnit.SECONDS).join();
+    } catch (CompletionException e) {
+      throw new TokenException("the session store did not answer", e);
     }
   }
 
