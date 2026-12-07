@@ -280,6 +280,23 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName("a forwarded call continues the request's trace from the BFF's own span")
+  void tracePropagation() throws Exception {
+    var trace = "4bf92f3577b34da6a3ce929d0e0e4736";
+    var callerSpan = "00f067aa0ba902b7";
+    try (var browser = browser()) {
+      browser.signIn();
+
+      var parent = "00-" + trace + "-" + callerSpan + "-01";
+      browser.send("GET", "/api/accounts/things", null, "traceparent", parent);
+
+      assertThat(backendHeaders.getFirst().get("traceparent"))
+          .startsWith("00-" + trace + "-")
+          .doesNotContain(callerSpan);
+    }
+  }
+
+  @Test
   @DisplayName("POST, PATCH and DELETE are forwarded, with only the allowed headers")
   void otherMethodsAndHeaders() throws Exception {
     try (var browser = browser()) {
