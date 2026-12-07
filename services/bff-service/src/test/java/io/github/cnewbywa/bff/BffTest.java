@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.cnewbywa.platform.test.SharedValkey;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.codec.StringCodec;
+import io.lettuce.core.output.StatusOutput;
+import io.lettuce.core.protocol.CommandArgs;
+import io.lettuce.core.protocol.CommandType;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -403,12 +408,32 @@ class BffTest implements TestPropertyProvider {
       browser.signIn();
       var stolen = browser.cookies.get("SESSION");
 
+      var forged = browser.send("POST", "/logout", "{}", "Content-Type", "application/json");
+      assertThat(forged.statusCode()).isEqualTo(403);
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
+
+      // A slow session store: logout may only answer once the session is really gone.
+      pauseValkeyWrites(500);
       var out =
           browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
       assertThat(out.statusCode()).as(out.body()).isLessThan(400);
       browser.cookies.put("SESSION", stolen);
 
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  private static void pauseValkeyWrites(long millis) {
+    var client = RedisClient.create(SharedValkey.uri());
+    try (var connection = client.connect()) {
+      connection
+          .sync()
+          .dispatch(
+              CommandType.CLIENT,
+              new StatusOutput<>(StringCodec.UTF8),
+              new CommandArgs<>(StringCodec.UTF8).add("PAUSE").add(millis).add("WRITE"));
+    } finally {
+      client.shutdown();
     }
   }
 }
