@@ -49,6 +49,8 @@ class LogoutFilter implements Ordered {
 
   // The id is remembered here: the logout handler detaches the session from the request. The
   // provider comes first, so that after a failure the person is still signed in and can try again.
+  // The token in the request's copy of the session will do, even if a parallel call has just
+  // replaced it: any refresh token of the provider's session ends it (see TokenClient).
   @RequestFilter
   @ExecuteOn(TaskExecutors.BLOCKING)
   @Nullable MutableHttpResponse<?> begin(HttpRequest<?> request) {

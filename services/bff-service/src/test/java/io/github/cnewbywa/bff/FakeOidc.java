@@ -35,6 +35,7 @@ final class FakeOidc implements AutoCloseable {
   final List<Map<String, String>> ended = new CopyOnWriteArrayList<>();
   volatile int endStatus = 204;
   volatile boolean withoutRefreshToken;
+  volatile boolean withoutEndSession; // set before the first discovery: the BFF remembers it
   volatile String endError = "";
   volatile int lifetimeSeconds = 300;
   volatile int refreshStatus = 200;
@@ -70,14 +71,15 @@ final class FakeOidc implements AutoCloseable {
   }
 
   private String discovery() {
+    var end = withoutEndSession ? "" : "\"end_session_endpoint\":\"" + issuer + "/end-session\",";
     return """
     {"issuer":"%1$s","authorization_endpoint":"%1$s/authorize","token_endpoint":"%1$s/token",\
-    "end_session_endpoint":"%1$s/end-session",\
+    %2$s\
     "jwks_uri":"%1$s/jwks","response_types_supported":["code"],\
     "subject_types_supported":["public"],"code_challenge_methods_supported":["S256"],\
     "id_token_signing_alg_values_supported":["RS256"]}\
     """
-        .formatted(issuer);
+        .formatted(issuer, end);
   }
 
   private void authorize(HttpExchange exchange) throws IOException {

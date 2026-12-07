@@ -505,6 +505,24 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName("logout without a session succeeds and asks nothing of the provider")
+  void logoutWithoutSession() throws Exception {
+    try (var browser = browser()) {
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertThat(oidc.ended).isEmpty();
+
+      browser.signIn();
+      var stolen = Objects.requireNonNull(browser.cookies.get("SESSION"));
+      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      oidc.ended.clear();
+      browser.cookies.put("SESSION", stolen);
+
+      assertThat(logOut(browser).statusCode()).as("a repeated logout").isLessThan(400);
+      assertThat(oidc.ended).isEmpty();
+    }
+  }
+
+  @Test
   @DisplayName("a call still running at logout does not bring the session back")
   void logoutDuringCall() throws Exception {
     backendDelayMillis = 1500;
