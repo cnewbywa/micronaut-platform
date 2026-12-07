@@ -19,6 +19,8 @@
     <micronaut.platform.version>5.2.9</micronaut.platform.version>
     <micronaut.core.version>5.2.27</micronaut.core.version>
     <micronaut-maven-plugin.version>5.0.2</micronaut-maven-plugin.version>
+    <!-- "mn:run" ("task dev") asks for it; the same as in the Micronaut platform BOM. -->
+    <micronaut.test.resources.version>4.3.1</micronaut.test.resources.version>
   </properties>
 
   <dependencyManagement>

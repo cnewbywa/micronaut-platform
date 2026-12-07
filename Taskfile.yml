@@ -22,6 +22,11 @@ tasks:
     cmds:
       - scripts/new-service.sh {{.CLI_ARGS}}
 
+  dev:
+    desc: Run one service from source with hot reload, in the stack (task dev -- <service>)
+    cmds:
+      - scripts/dev.sh {{.CLI_ARGS}}
+
   image:
     desc: Build a container image locally (task image -- <service> [jvm|native])
     vars:

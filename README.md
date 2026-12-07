@@ -32,6 +32,16 @@ task native
 task image -- hello-service native
 ```
 
+## Run one service from source
+
+```bash
+task dev -- account-service
+```
+
+This starts the stack from the `deploy` clone, puts a forwarder in that service's place and runs the
+service here, rebuilding it when you save. Changes under `platform/` need a restart. Only one runs
+at a time. Stop it with Ctrl-C; `task up` then puts the service's image back.
+
 ## Telemetry
 
 Every service traces its requests, measures itself and puts `traceId` and `requestId` in its JSON
