@@ -8,7 +8,9 @@ import jakarta.inject.Singleton;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 
 /**
  * The token to call one service with: the person's access token (refreshed when it is about to
@@ -31,8 +33,40 @@ public class ServiceTokens {
   }
 
   public String forAudience(Session session, Authentication authentication, String audience) {
-    var current = isFresh(authentication) ? authentication : refreshOnce(session, authentication);
-    var access = SessionTokens.text(current, SessionTokens.ACCESS_TOKEN);
+    try {
+      var current =
+          isFresh(authentication)
+              ? authentication
+              : renewed(session, authentication, ServiceTokens::isFresh);
+      try {
+        return exchange(current, audience);
+      } catch (TokenException e) {
+        if (e.reason() != TokenException.Reason.REFUSED) {
+          throw e;
+        }
+        // The provider may have ended the session while the access token still looked valid. A
+        // refresh tells: it is rejected then, and otherwise the new token gets one more try.
+        var refused = SessionTokens.text(current, SessionTokens.ACCESS_TOKEN);
+        var replaced =
+            renewed(
+                session,
+                current,
+                a -> !Objects.equals(SessionTokens.text(a, SessionTokens.ACCESS_TOKEN), refused));
+        return exchange(replaced, audience);
+      }
+    } catch (TokenException e) {
+      if (e.reason() == TokenException.Reason.SIGN_IN_AGAIN) {
+        // Signed out for good. Deleting the session would not do: the request's copy is saved again
+        // when the request ends.
+        session.remove(SecurityFilter.AUTHENTICATION.toString());
+        sessions.save(session).join();
+      }
+      throw e;
+    }
+  }
+
+  private String exchange(Authentication authentication, String audience) {
+    var access = SessionTokens.text(authentication, SessionTokens.ACCESS_TOKEN);
     if (access == null) {
       throw new TokenException(
           TokenException.Reason.SIGN_IN_AGAIN, "the session holds no access token");
@@ -50,7 +84,8 @@ public class ServiceTokens {
    * but the first find the new token in the stored session. This covers one instance; across
    * instances the realm must keep allowing a refresh token to be used again (its default).
    */
-  private Authentication refreshOnce(Session request, Authentication authentication) {
+  private Authentication renewed(
+      Session request, Authentication authentication, Predicate<Authentication> usable) {
     var lock = locks[Math.floorMod(request.getId().hashCode(), LOCKS)];
     lock.lock();
     try {
@@ -60,7 +95,7 @@ public class ServiceTokens {
               .join()
               .flatMap(s -> s.get(SecurityFilter.AUTHENTICATION.toString(), Authentication.class));
       var latest = stored.orElse(authentication);
-      var updated = isFresh(latest) ? latest : refresh(latest);
+      var updated = usable.test(latest) ? latest : refresh(latest);
       request.put(SecurityFilter.AUTHENTICATION.toString(), updated);
       // Saved now, not at the end of the request, so that waiting calls see it.
       sessions.save(request).join();

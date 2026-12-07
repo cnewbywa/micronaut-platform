@@ -84,6 +84,7 @@ class BffTest implements TestPropertyProvider {
     oidc.refreshStatus = 200;
     oidc.exchangeStatus = 200;
     oidc.refreshDelayMillis = 0;
+    oidc.refusedSubjectToken = "";
   }
 
   @AfterAll
@@ -198,8 +199,6 @@ class BffTest implements TestPropertyProvider {
     try (var browser = browser()) {
       browser.signIn();
 
-      oidc.refreshStatus = 400;
-      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(401);
       oidc.refreshStatus = 500;
       assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(503);
       oidc.refreshStatus = 200;
@@ -207,7 +206,41 @@ class BffTest implements TestPropertyProvider {
       assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(502);
       oidc.exchangeStatus = 500;
       assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(503);
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
+      oidc.exchangeStatus = 403;
+      oidc.refreshStatus = 400;
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(401);
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
 
+      assertThat(backendCalls).isEmpty();
+    }
+  }
+
+  @Test
+  @DisplayName("a refused exchange is retried with a refreshed token")
+  void retriesRefusedExchange() throws Exception {
+    try (var browser = browser()) {
+      browser.signIn();
+      oidc.refusedSubjectToken = "access-1";
+
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(200);
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(200);
+
+      assertThat(backendCalls).hasSize(2).allMatch(c -> c.contains("from-access-2"));
+      assertThat(oidc.grantTypes()).filteredOn("refresh_token"::equals).hasSize(1);
+    }
+  }
+
+  @Test
+  @DisplayName("a session the provider has ended answers 401 and is signed out")
+  void sessionEndedAtProvider() throws Exception {
+    try (var browser = browser()) {
+      browser.signIn();
+      oidc.refusedSubjectToken = "access-1";
+      oidc.refreshStatus = 400;
+
+      assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(401);
+      assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
       assertThat(backendCalls).isEmpty();
     }
   }

@@ -36,6 +36,7 @@ final class FakeOidc implements AutoCloseable {
   volatile int refreshStatus = 200;
   volatile int exchangeStatus = 200;
   volatile long refreshDelayMillis;
+  volatile String refusedSubjectToken = "";
 
   private final RSAKey key;
   private final HttpServer server;
@@ -114,6 +115,10 @@ final class FakeOidc implements AutoCloseable {
           200,
           "{\"access_token\":\"access-2\",\"refresh_token\":\"refresh-2\",\"expires_in\":300}");
     } else {
+      if (refusedSubjectToken.equals(grant.get("subject_token"))) {
+        json(exchange, 400, "{\"error\":\"invalid_request\"}");
+        return;
+      }
       if (exchangeStatus != 200) {
         json(exchange, exchangeStatus, "{\"error\":\"access_denied\"}");
         return;
