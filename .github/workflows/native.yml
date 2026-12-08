@@ -15,4 +15,4 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: cnewbywa/.github/.github/workflows/native-build.yml@main
+    uses: cnewbywa/.github/.github/workflows/native-build.yml@3fa1639f9a0e5d728b59982ff6bed9b9cccd4acf

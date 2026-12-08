@@ -29,7 +29,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: cnewbywa/.github/.github/workflows/maven-ci.yml@main
+    uses: cnewbywa/.github/.github/workflows/maven-ci.yml@3fa1639f9a0e5d728b59982ff6bed9b9cccd4acf
     with:
       sonar-project-key: cnewbywa_micronaut-platform
     secrets:
