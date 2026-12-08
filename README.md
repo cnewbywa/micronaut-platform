@@ -56,8 +56,9 @@ should be possible on other systems too, without depending on one system or dist
 | macOS | Best effort: the scripts avoid GNU-only tools, but the build and `task dev` are untried |
 | Windows (Git Bash) | Best effort, the same as macOS. WSL2 is the safer choice |
 
-`task dev` also runs the scripts in `deploy`, so keep that clone up to date. `task setup` (in
-`.github`) installs tools on Linux only; elsewhere, install Java 25, Docker and Task yourself.
+`task dev` also runs the scripts in `deploy`, so keep that clone up to date. `task setup` (from
+`.github`) prepares all three and says what you have to install yourself; on Windows, run it and
+the other `task` commands in Git Bash.
 
 ## Telemetry
 
