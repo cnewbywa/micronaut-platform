@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/dev.sh with Docker, Maven and the deploy repository replaced by stand-ins.
+# Tests scripts/dev.sh with Docker, Maven and the deploy and identity repositories replaced by stand-ins.
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,9 +17,10 @@ check() { # <description> <command...>
 }
 
 mkdir -p "$tmp"/bin "$tmp"/mp/scripts "$tmp"/mp/services/{hello-service,new-service} \
-  "$tmp"/deploy/scripts "$tmp"/deploy/micronaut
+  "$tmp"/deploy/scripts "$tmp"/deploy/micronaut "$tmp"/identity
 cp "$root/scripts/dev.sh" "$tmp/mp/scripts/"
-touch "$tmp"/mp/services/{hello-service,new-service}/pom.xml "$tmp"/deploy/micronaut/{.env,compose.yml,dev-forward.yml}
+touch "$tmp"/mp/services/{hello-service,new-service}/pom.xml "$tmp"/deploy/micronaut/{.env,compose.yml,dev-forward.yml} \
+  "$tmp"/identity/compose.yml
 echo 'DEV_PORT=8080' >"$tmp/mp/services/hello-service/dev.env"
 printf '#!/bin/sh\n' >"$tmp/deploy/scripts/init-env.sh"
 cat >"$tmp/mp/mvnw" <<'STUB'
@@ -33,6 +34,7 @@ case "$*" in
   info*) echo "$FAKE_OS" ;;
   "network inspect"*) echo "$FAKE_GATEWAY" ;;
   *"config --services") echo hello-service ;;
+  *identity/compose.yml*" up "*) echo "identity up" >>"$LOG" ;;
   *" up "*)
     echo "up DEV_PORT=$DEV_PORT" >>"$LOG"
     previous=''
@@ -72,10 +74,10 @@ check "unknown service: lists the ones there are" fails_with "hello-service"
 
 run "Docker Desktop" "" hello-service
 check "a service in the stack is replaced by the forwarder" \
-  [ "$status:${log//$'\n'/|}" = "0:up DEV_PORT=8080|services:|  hello-service: !override|    extends: {file: \"$(native "$tmp/mp/../deploy/micronaut/dev-forward.yml")\", service: forward}|run 127.0.0.1:8080" ]
+  [ "$status:${log//$'\n'/|}" = "0:identity up|up DEV_PORT=8080|services:|  hello-service: !override|    extends: {file: \"$(native "$tmp/mp/../deploy/micronaut/dev-forward.yml")\", service: forward}|run 127.0.0.1:8080" ]
 run "Docker Desktop" "" new-service
 check "a new service runs next to the stack on 8090" \
-  [ "$status:${log//$'\n'/|}" = "0:up DEV_PORT=8090|run 127.0.0.1:8090" ]
+  [ "$status:${log//$'\n'/|}" = "0:identity up|up DEV_PORT=8090|run 127.0.0.1:8090" ]
 run "Ubuntu" 172.17.0.1 new-service
 check "Docker Engine: listens on the bridge address" [ "${log##*$'\n'}" = "run 172.17.0.1:8090" ]
 check "Docker Engine: warns who else can reach it" [ -z "${out##*warning:*other containers*}" ]
@@ -103,6 +105,9 @@ lock="$tmp/task-dev.lock"
 FAKE_UNAME=Darwin run "colima" 172.17.0.1 new-service
 check "not Linux: listens on loopback whatever runs Docker" [ "${log##*$'\n'}" = "run 127.0.0.1:8090" ]
 
+rm "$tmp/identity/compose.yml"
+run "Docker Desktop" "" new-service
+check "identity clone missing: says so" fails_with "clone the identity repository"
 rm "$tmp/deploy/micronaut/dev-forward.yml"
 run "Docker Desktop" "" hello-service
 check "deploy clone too old: says so" fails_with "clone the deploy repository"

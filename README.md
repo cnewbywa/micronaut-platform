@@ -38,7 +38,7 @@ task image -- hello-service native
 task dev -- account-service
 ```
 
-This starts the stack from the `deploy` clone, puts a forwarder in that service's place and runs the
+This starts the identity platform (from the `identity` clone) and the stack (from the `deploy` clone), puts a forwarder in that service's place and runs the
 service here, rebuilding it when you save. Changes under `platform/` need a restart. Only one runs
 at a time. Stop it with Ctrl-C. Until `task up` puts the service's image back, the stack keeps sending
 its traffic, tokens and session cookies included, to that port on your machine.
@@ -56,7 +56,7 @@ should be possible on other systems too, without depending on one system or dist
 | macOS | Best effort: the scripts avoid GNU-only tools, but the build and `task dev` are untried |
 | Windows (Git Bash) | Best effort, the same as macOS. WSL2 is the safer choice |
 
-`task dev` also runs the scripts in `deploy`, so keep that clone up to date. `task setup` (from
+`task dev` also runs the scripts in `deploy` and `identity`, so keep those clones up to date. `task setup` (from
 `.github`) prepares all three and says what you have to install yourself; on Windows, run it and
 the other `task` commands in Git Bash.
 

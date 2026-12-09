@@ -13,12 +13,15 @@ native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 deploy="$root/../deploy"
+identity="$root/../identity"
 service=${1:-}
 [[ $# -eq 1 && $service =~ ^[a-z][a-z0-9-]*$ ]] || die "usage: task dev -- <service>"
 [[ -f $root/services/$service/pom.xml ]] ||
   die "no such service: $service (one of: $(ls "$root/services" | tr '\n' ' '))"
 [[ -f $deploy/micronaut/dev-forward.yml ]] ||
   die "clone the deploy repository next to this one and pull its newest version"
+[[ -f $identity/compose.yml ]] ||
+  die "clone the identity repository next to this one and pull its newest version"
 
 # One at a time: another run would put the first service's image back while it still holds the port,
 # which Docker then leaves unpublished. The lock names this process, which becomes Maven ("exec"), so
@@ -36,6 +39,7 @@ if ! take; then
   fi
 fi
 
+# Also sets up the identity platform's own secrets and certificates.
 "$deploy/scripts/init-env.sh" micronaut
 
 # The stack's local secrets stay plain shell variables; dev.env exports what the service needs.
@@ -74,6 +78,8 @@ if grep -qx "$service" <<<"$services"; then
     "$service" "$(native "$deploy/micronaut/dev-forward.yml")" >"$override"
   compose+=(-f "$override")
 fi
+# The identity platform (Keycloak, Mailpit) every app shares comes first.
+docker compose -f "$identity/compose.yml" up --detach --wait --wait-timeout 300
 DEV_PORT=$DEV_PORT COMPOSE_PROFILES=core "${compose[@]}" up --detach --wait --pull always --remove-orphans
 rm -rf "$scratch"
 
@@ -82,7 +88,7 @@ cd "$root"
 
 echo "dev: $service runs from source on http://$DEV_HOST:$DEV_PORT; edit and save to reload."
 echo "dev: Ctrl-C stops it. The stack still sends this service's traffic to that port until \"task up\"."
-certs=$(native "$deploy/micronaut/.certs")
+certs=$(native "$identity/.certs")
 # From the service's own POM: run from the root, a reload rebuilds the parent instead.
 MICRONAUT_SERVER_HOST=$DEV_HOST MICRONAUT_SERVER_PORT=$DEV_PORT \
   exec ./mvnw -B -ntp -f "services/$service/pom.xml" mn:run -Djacoco.skip \
