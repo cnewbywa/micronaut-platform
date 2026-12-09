@@ -46,6 +46,18 @@ class KeycloakRolesFinderTest {
   }
 
   @Test
+  @DisplayName(
+      "the plain roles claim also applies when the app has no entry (as designed: Keycloak sends none)")
+  void fallbackWithOtherApps() {
+    var claims =
+        Map.<String, Object>of(
+            "resource_access", Map.of("other-app", Map.of("roles", List.of("x"))),
+            "roles", List.of("app-admin"));
+
+    assertThat(finder.resolveRoles(claims)).containsExactly("app-admin");
+  }
+
+  @Test
   @DisplayName("odd shapes of resource_access give no roles, never a failure")
   void oddShapes() {
     // resource_access without the app, or without roles, falls back to the plain claim: absent

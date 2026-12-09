@@ -144,7 +144,7 @@ final class FakeOidc implements AutoCloseable {
           || !kind.equals(grant.get("requested_token_type"))
           || !grant.containsKey("audience")
           // the app's audience comes second, and brings the roles
-          || !"platform".equals(grant.get("audience.further"))) {
+          || !"platform".equals(grant.get("audience.further"))) { // exactly: the service, the app
         json(exchange, 400, "{\"error\":\"invalid_request\"}");
         return;
       }
