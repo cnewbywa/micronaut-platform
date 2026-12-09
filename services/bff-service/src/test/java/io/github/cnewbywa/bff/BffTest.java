@@ -481,7 +481,7 @@ class BffTest implements TestPropertyProvider {
           .containsExactly(
               Map.of(
                   "refresh_token", "refresh-2",
-                  "client_id", "bff",
+                  "client_id", "platform-bff",
                   "client_secret", "test-secret"));
     }
   }

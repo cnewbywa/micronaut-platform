@@ -13,9 +13,11 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,17 +36,20 @@ class TokenClient {
   private final String issuer;
   private final String clientId;
   private final String clientSecret;
+  private final String appAudience;
   private volatile @Nullable Discovery discovered;
 
   TokenClient(
       ObjectMapper mapper,
       @Value("${micronaut.security.oauth2.clients.keycloak.openid.issuer}") String issuer,
       @Value("${micronaut.security.oauth2.clients.keycloak.client-id}") String clientId,
-      @Value("${micronaut.security.oauth2.clients.keycloak.client-secret}") String clientSecret) {
+      @Value("${micronaut.security.oauth2.clients.keycloak.client-secret}") String clientSecret,
+      @Value("${bff.app-audience:platform}") String appAudience) {
     this.mapper = mapper;
     this.issuer = issuer;
     this.clientId = clientId;
     this.clientSecret = clientSecret;
+    this.appAudience = appAudience;
   }
 
   TokenResponse refresh(String refreshToken) {
@@ -54,7 +59,10 @@ class TokenClient {
         TokenException.Reason.SIGN_IN_AGAIN);
   }
 
-  /** A token for one target service only, in exchange for the person's own. */
+  /**
+   * A token for one target service and for the app, in exchange for the person's own. The app's
+   * audience brings the person's roles in the app ({@code resource_access.<app>.roles}).
+   */
   TokenResponse exchange(String accessToken, String audience) {
     return post(
         Map.of(
@@ -63,7 +71,8 @@ class TokenClient {
             "subject_token_type", ACCESS_TOKEN_TYPE,
             "requested_token_type", ACCESS_TOKEN_TYPE,
             "audience", audience),
-        TokenException.Reason.REFUSED);
+        TokenException.Reason.REFUSED,
+        List.of(appAudience));
   }
 
   /**
@@ -101,18 +110,30 @@ class TokenClient {
   }
 
   private TokenResponse post(Map<String, String> grant, TokenException.Reason onBadRequest) {
-    var request = form(URI.create(discovery().tokenEndpoint()), grant);
+    return post(grant, onBadRequest, List.of());
+  }
+
+  private TokenResponse post(
+      Map<String, String> grant,
+      TokenException.Reason onBadRequest,
+      List<String> furtherAudiences) {
+    var request = form(URI.create(discovery().tokenEndpoint()), grant, furtherAudiences);
     return read(request, TokenResponse.class, onBadRequest);
   }
 
   /** A request this client authenticates itself in. */
   private HttpRequest form(URI target, Map<String, String> values) {
+    return form(target, values, List.of());
+  }
+
+  private HttpRequest form(URI target, Map<String, String> values, List<String> furtherAudiences) {
     var form = new LinkedHashMap<>(values);
     form.put("client_id", clientId);
     form.put("client_secret", clientSecret);
     var body =
-        form.entrySet().stream()
-            .map(e -> encode(e.getKey()) + "=" + encode(e.getValue()))
+        Stream.concat(
+                form.entrySet().stream().map(e -> encode(e.getKey()) + "=" + encode(e.getValue())),
+                furtherAudiences.stream().map(a -> "audience=" + encode(a)))
             .collect(Collectors.joining("&"));
     return HttpRequest.newBuilder(target)
         .timeout(TIMEOUT)

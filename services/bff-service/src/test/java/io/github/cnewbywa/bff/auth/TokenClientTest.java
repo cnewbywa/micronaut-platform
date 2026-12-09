@@ -24,6 +24,7 @@ class TokenClientTest {
   private volatile @Nullable String endpoint;
   private volatile int status = 204;
   private volatile String body = "";
+  private volatile String tokenRequest = "";
 
   @BeforeEach
   void start() throws IOException {
@@ -31,7 +32,12 @@ class TokenClientTest {
     issuer = "http://127.0.0.1:" + server.getAddress().getPort();
     endpoint = issuer + "/end";
     server.createContext("/.well-known/openid-configuration", x -> answer(x, 200, discovery()));
-    server.createContext("/token", x -> answer(x, 200, "{\"access_token\":\"next\"}"));
+    server.createContext(
+        "/token",
+        x -> {
+          tokenRequest = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+          answer(x, 200, "{\"access_token\":\"next\"}");
+        });
     server.createContext("/end", x -> answer(x, status, body));
     server.start();
   }
@@ -54,7 +60,39 @@ class TokenClientTest {
   }
 
   private TokenClient client() {
-    return new TokenClient(ObjectMapper.getDefault(), issuer, "bff", "secret");
+    return new TokenClient(ObjectMapper.getDefault(), issuer, "platform-bff", "secret", "platform");
+  }
+
+  @Test
+  @DisplayName("an exchange asks for the service first and then for the app")
+  void exchangeAudiences() {
+    try (var client = closing(client())) {
+      client.value.exchange("tok", "account-service");
+    }
+    assertThat(tokenRequest.split("&"))
+        .contains("audience=account-service", "audience=platform", "subject_token=tok")
+        .containsSubsequence("audience=account-service", "audience=platform")
+        .filteredOn(p -> p.startsWith("audience="))
+        .hasSize(2);
+
+    try (var other =
+        closing(
+            new TokenClient(
+                ObjectMapper.getDefault(), issuer, "other-bff", "secret", "other app/1"))) {
+      other.value.exchange("tok", "svc");
+    }
+    assertThat(tokenRequest.split("&"))
+        .containsSubsequence("audience=svc", "audience=other+app%2F1")
+        .doesNotContain("audience=platform");
+  }
+
+  @Test
+  @DisplayName("a refresh asks for no audience")
+  void refreshAudiences() {
+    try (var client = closing(client())) {
+      client.value.refresh("r");
+    }
+    assertThat(tokenRequest).doesNotContain("audience");
   }
 
   @Test
