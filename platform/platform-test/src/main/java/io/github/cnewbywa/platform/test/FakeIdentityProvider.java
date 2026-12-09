@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Stands in for Keycloak: publishes a JWKS and signs RS256 access tokens shaped like Keycloak's
- * (issuer, audience, {@code preferred_username}, {@code realm_access.roles}). Services validate
- * them exactly as they validate real ones.
+ * (issuer, audience, {@code preferred_username}, {@code resource_access.platform.roles}). Services
+ * validate them exactly as they validate real ones.
  */
 public final class FakeIdentityProvider implements AutoCloseable {
 
@@ -101,10 +101,11 @@ public final class FakeIdentityProvider implements AutoCloseable {
         new JWTClaimsSet.Builder()
             .subject(subject)
             .issuer(tokenIssuer)
-            .audience(audience)
+            // Like the BFF's exchanged tokens: the service, and the app that brings the roles.
+            .audience(List.of(audience, "platform"))
             .issueTime(new Date())
             .expirationTime(Date.from(expires))
-            .claim("realm_access", Map.of("roles", List.of(roles)));
+            .claim("resource_access", Map.of("platform", Map.of("roles", List.of(roles))));
     if (username != null) {
       builder.claim("preferred_username", username);
     }

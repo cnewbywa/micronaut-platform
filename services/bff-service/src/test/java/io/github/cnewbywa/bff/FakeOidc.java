@@ -138,11 +138,13 @@ final class FakeOidc implements AutoCloseable {
     } else {
       var kind = "urn:ietf:params:oauth:token-type:access_token";
       if (!"urn:ietf:params:oauth:grant-type:token-exchange".equals(grant.get("grant_type"))
-          || !"bff".equals(grant.get("client_id"))
+          || !"platform-bff".equals(grant.get("client_id"))
           || !"test-secret".equals(grant.get("client_secret"))
           || !kind.equals(grant.get("subject_token_type"))
           || !kind.equals(grant.get("requested_token_type"))
-          || !grant.containsKey("audience")) {
+          || !grant.containsKey("audience")
+          // the app's audience comes second, and brings the roles
+          || !"platform".equals(grant.get("audience.further"))) {
         json(exchange, 400, "{\"error\":\"invalid_request\"}");
         return;
       }
@@ -181,7 +183,7 @@ final class FakeOidc implements AutoCloseable {
         new JWTClaimsSet.Builder()
             .issuer(issuer)
             .subject("11111111-1111-7111-8111-111111111111")
-            .audience("bff")
+            .audience("platform-bff")
             .issueTime(new Date())
             .expirationTime(Date.from(Instant.now().plusSeconds(300)))
             .claim("nonce", nonce)
@@ -213,9 +215,14 @@ final class FakeOidc implements AutoCloseable {
     for (var pair : encoded.split("&")) {
       var parts = pair.split("=", 2);
       if (parts.length == 2) {
-        values.put(
-            URLDecoder.decode(parts[0], StandardCharsets.UTF_8),
-            URLDecoder.decode(parts[1], StandardCharsets.UTF_8));
+        var key = URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
+        var value = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+        // A key given twice (audience): the first is the key's value, the rest are "<key>.further".
+        if (values.containsKey(key)) {
+          values.merge(key + ".further", value, (a, b) -> a + "," + b);
+        } else {
+          values.put(key, value);
+        }
       }
     }
     return values;

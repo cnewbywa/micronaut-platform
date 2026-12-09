@@ -31,7 +31,9 @@ class LogoutFilterTest {
     var request = HttpRequest.POST("/logout", "{}");
     request.setAttribute(LogoutFilter.class.getName() + ".sessionId", "abc");
     // Recording does not call the provider.
-    var tokens = new TokenClient(ObjectMapper.getDefault(), "http://unused.invalid", "bff", "none");
+    var tokens =
+        new TokenClient(
+            ObjectMapper.getDefault(), "http://unused.invalid", "platform-bff", "none", "platform");
     return new LogoutFilter(endingWith(end), tokens)
         .record(request, HttpResponse.ok())
         .toCompletableFuture();

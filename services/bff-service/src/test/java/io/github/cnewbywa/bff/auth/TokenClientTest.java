@@ -54,7 +54,7 @@ class TokenClientTest {
   }
 
   private TokenClient client() {
-    return new TokenClient(ObjectMapper.getDefault(), issuer, "bff", "secret");
+    return new TokenClient(ObjectMapper.getDefault(), issuer, "platform-bff", "secret", "platform");
   }
 
   @Test

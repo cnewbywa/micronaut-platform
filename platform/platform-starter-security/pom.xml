@@ -12,7 +12,7 @@
   </parent>
 
   <artifactId>platform-starter-security</artifactId>
-  <description>JWT resource server for services behind Keycloak: signature, issuer and audience checks, realm roles.</description>
+  <description>JWT resource server for services behind Keycloak: signature, issuer and audience checks, the roles in the app.</description>
 
   <licenses>
     <license>

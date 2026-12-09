@@ -149,7 +149,7 @@ class SecurityStarterTest implements TestPropertyProvider {
   }
 
   @Test
-  @DisplayName("realm roles from realm_access.roles decide access")
+  @DisplayName("roles from resource_access.platform.roles decide access")
   void roles() throws Exception {
     assertThat(get("/secure/admin", IDP.token(UUID.randomUUID(), "anne")).statusCode())
         .isEqualTo(403);

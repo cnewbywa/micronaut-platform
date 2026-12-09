@@ -9,14 +9,34 @@ import org.junit.jupiter.api.Test;
 
 class KeycloakRolesFinderTest {
 
-  private final KeycloakRolesFinder finder = new KeycloakRolesFinder();
+  private final KeycloakRolesFinder finder = new KeycloakRolesFinder("platform");
+
+  private static Map<String, Object> access(String app, Object roles) {
+    return Map.of("resource_access", Map.of(app, Map.of("roles", roles)));
+  }
 
   @Test
-  @DisplayName("realm roles come from realm_access.roles")
-  void realmAccessRoles() {
-    var claims = Map.<String, Object>of("realm_access", Map.of("roles", List.of("app-admin", "x")));
+  @DisplayName("roles come from resource_access.<app>.roles")
+  void appRoles() {
+    assertThat(finder.resolveRoles(access("platform", List.of("app-admin", "x"))))
+        .containsExactly("app-admin", "x");
+  }
 
-    assertThat(finder.resolveRoles(claims)).containsExactly("app-admin", "x");
+  @Test
+  @DisplayName("roles in another app, and realm roles, mean nothing here")
+  void otherAppsRoles() {
+    assertThat(finder.resolveRoles(access("other-app", List.of("app-admin")))).isEmpty();
+    assertThat(finder.resolveRoles(Map.of("realm_access", Map.of("roles", List.of("app-admin")))))
+        .isEmpty();
+  }
+
+  @Test
+  @DisplayName("the app is a setting")
+  void configuredApp() {
+    var other = new KeycloakRolesFinder("other-app");
+
+    assertThat(other.resolveRoles(access("other-app", List.of("a")))).containsExactly("a");
+    assertThat(other.resolveRoles(access("platform", List.of("a")))).isEmpty();
   }
 
   @Test
@@ -26,14 +46,17 @@ class KeycloakRolesFinderTest {
   }
 
   @Test
-  @DisplayName("odd shapes of realm_access give no roles, never a failure")
+  @DisplayName("odd shapes of resource_access give no roles, never a failure")
   void oddShapes() {
-    // realm_access without roles falls back to the plain claim, which is absent
-    assertThat(finder.resolveRoles(Map.of("realm_access", Map.of("other", 1)))).isEmpty();
-    // realm_access that is not a map
-    assertThat(finder.resolveRoles(Map.of("realm_access", "app-admin"))).isEmpty();
+    // resource_access without the app, or without roles, falls back to the plain claim: absent
+    assertThat(finder.resolveRoles(Map.of("resource_access", Map.of("platform", Map.of()))))
+        .isEmpty();
+    // resource_access that is not a map, or an app entry that is not
+    assertThat(finder.resolveRoles(Map.of("resource_access", "app-admin"))).isEmpty();
+    assertThat(finder.resolveRoles(Map.of("resource_access", Map.of("platform", "app-admin"))))
+        .isEmpty();
     // roles that is not a list, in either place
-    assertThat(finder.resolveRoles(Map.of("realm_access", Map.of("roles", "app-admin")))).isEmpty();
+    assertThat(finder.resolveRoles(access("platform", "app-admin"))).isEmpty();
     assertThat(finder.resolveRoles(Map.of("roles", "app-admin"))).isEmpty();
   }
 
