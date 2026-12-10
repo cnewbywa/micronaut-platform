@@ -16,6 +16,9 @@ jobs:
           persist-credentials: false
       - run: scripts/test-dev.sh
       - run: scripts/test-new-service.sh
+      - run: scripts/test-check-release-versions.sh
+      # Every POM carries the same platform version: what a release must not break.
+      - run: scripts/check-release-versions.sh
       # Its own step: it needs Maven Central, the tests above do not.
       - run: scripts/check-versions.sh
       # The shared checks lint *.sh; these are shell too.

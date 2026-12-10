@@ -52,7 +52,8 @@ from the Conventional Commits that change the platform. Merging it tags `platfor
 publishes the parents, BOM and starters to GitHub Packages; a following pull request moves `main` to the
 next `-SNAPSHOT` version, so merge that one too. The checks of both start only after "Approve workflows
 to run". A new `<dependency>` on a platform artifact with an explicit version needs the
-`x-release-please-version` comment (in the BOM use `${project.version}` instead).
+`x-release-please-version` comment (in the BOM use `${project.version}` instead). CI checks that
+every POM has the same platform version (`scripts/check-release-versions.sh`).
 
 If publishing fails, don't re-run the release: delete any package versions it did upload, then run
 "Publish libraries" by hand on the `platform@<version>` tag.
