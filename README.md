@@ -45,6 +45,18 @@ its traffic, tokens and session cookies included, to that port on your machine.
 
 A service's port and settings are in `services/<name>/dev.env`; without one it listens on 8090.
 
+## Releasing the platform libraries
+
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request up to date
+from the Conventional Commits that change the platform. Merging it tags `platform@<version>` and
+publishes the parents, BOM and starters to GitHub Packages; a following pull request moves `main` to the
+next `-SNAPSHOT` version, so merge that one too. The checks of both start only after "Approve workflows
+to run". A new `<dependency>` on a platform artifact with an explicit version needs the
+`x-release-please-version` comment (in the BOM use `${project.version}` instead).
+
+If publishing fails, don't re-run the release: delete any package versions it did upload, then run
+"Publish libraries" by hand on the `platform@<version>` tag.
+
 ## Operating systems
 
 The services run on Linux, and CI builds and tests on Linux only. Setting up and working on them
