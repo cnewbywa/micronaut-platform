@@ -1,0 +1,30 @@
+name: Release
+# release-please keeps a release pull request for the platform libraries up to date from the
+# Conventional Commits on main. Merging it tags platform@<version> and publishes the libraries.
+# After a release it opens one more pull request that moves main to the next -SNAPSHOT version.
+on:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: release
+jobs:
+  release-please:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+  # Called from here: a tag made with GITHUB_TOKEN starts no workflow of its own.
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-libraries.yml
