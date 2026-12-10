@@ -7,9 +7,11 @@ set -euo pipefail
 
 root=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 
-# The versions that follow our groupId: of the project, its parent and its dependencies.
+# The project's own version (a direct child of <project>, indented by two) and the versions that follow
+# our groupId: of its parent and its dependencies.
 versions() {
   awk '
+    /^  <version>/ { ours = 1 }
     /<(parent|dependency|plugin)>|<\/(parent|dependency|plugin)>/ { ours = 0 }
     /<groupId>/ { ours = index($0, "<groupId>io.github.cnewbywa.platform</groupId>") > 0 }
     ours && /<version>/ {
@@ -37,7 +39,7 @@ while IFS= read -r pom; do
     echo "check-release-versions: $pom has $version, the root POM has $expected" >&2
     failed=1
   done <<<"$found"
-done < <(find "$root" -name pom.xml -not -path '*/target/*')
+done < <(find "$root" -mindepth 1 \( -type d \( -name '.?*' -o -name target \) -prune \) -o -name pom.xml -print)
 
 [[ $failed -eq 0 ]] || exit 1
 echo "check-release-versions: every POM has $expected"

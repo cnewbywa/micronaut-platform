@@ -21,9 +21,22 @@ jobs:
     steps:
       - id: release
         uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+  # A published version cannot be replaced: look at the tagged commit before uploading anything.
+  verify:
+    needs: release-please
+    if: needs.release-please.outputs.released == 'true'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+      - run: scripts/check-release-versions.sh
   # Called from here: a tag made with GITHUB_TOKEN starts no workflow of its own.
   publish:
-    needs: release-please
+    needs: [release-please, verify]
     if: needs.release-please.outputs.released == 'true'
     permissions:
       contents: read

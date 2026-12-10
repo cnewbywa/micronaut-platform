@@ -60,6 +60,21 @@ check "a parent left behind fails" fails_with "has 1.0.0-SNAPSHOT"
 fixture 1.0.0 0.9.0
 run
 check "a dependency left behind fails" fails_with "has 0.9.0"
+# A module that inherits the groupId from its parent and still has a version of its own.
+fixture 1.0.0 1.0.0
+printf '<project>\n  <parent>\n    %s\n    <version>1.0.0</version>\n  </parent>\n  <version>0.8.0</version>\n</project>\n' "$ours" >"$tmp/child/pom.xml"
+run
+check "a module's own version left behind fails" fails_with "has 0.8.0"
+# A platform dependency without a version must not lend its groupId to what follows.
+printf '<project>\n  <parent>\n    %s\n    <version>1.0.0</version>\n  </parent>\n    <dependency>\n      %s\n    </dependency>\n    <plugin>\n      <version>3.0.0</version>\n    </plugin>\n</project>\n' "$ours" "$ours" >"$tmp/child/pom.xml"
+run
+check "another block's version is not ours" [ "$status" -eq 0 ]
+mkdir -p "$tmp/target" "$tmp/.worktrees"
+fixture 1.0.0 1.0.0
+cp "$tmp/child/pom.xml" "$tmp/target/pom.xml"
+sed 's/1\.0\.0/0.1.0/' "$tmp/child/pom.xml" | tee "$tmp/target/pom.xml" >"$tmp/.worktrees/pom.xml"
+run
+check "build output and hidden folders are not read" [ "$status" -eq 0 ]
 printf '<project>\n</project>\n' >"$tmp/child/pom.xml"
 run
 check "a POM with nothing to compare fails" fails_with "no platform version found"

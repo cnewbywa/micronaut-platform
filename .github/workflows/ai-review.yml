@@ -6,7 +6,7 @@ permissions: {}
 jobs:
   review:
     # Own branches only (never forks), no Renovate or Dependabot, and no pull requests opened by a
-    # workflow (release-please's: version numbers and changelog only). Drafts are skipped unless
+    # workflow (release-please's: version numbers and changelog only), not even with the label. Drafts are skipped unless
     # the ai-review label is added, which runs the review on demand.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
