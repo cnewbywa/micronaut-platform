@@ -5,7 +5,7 @@
   <parent>
     <groupId>io.github.cnewbywa.platform</groupId>
     <artifactId>platform-java-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1-SNAPSHOT</version>
     <relativePath>../platform-java-parent/pom.xml</relativePath>
   </parent>
 
@@ -34,7 +34,7 @@
       <dependency>
         <groupId>io.github.cnewbywa.platform</groupId>
         <artifactId>platform-bom</artifactId>
-        <version>0.1.0</version> <!-- x-release-please-version -->
+        <version>0.1.1-SNAPSHOT</version> <!-- x-release-please-version -->
         <type>pom</type>
         <scope>import</scope>
       </dependency>

@@ -4,7 +4,7 @@
 
   <groupId>io.github.cnewbywa.platform</groupId>
   <artifactId>platform-bom</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1-SNAPSHOT</version>
   <packaging>pom</packaging>
   <description>Versions of internal libraries and third-party libraries not in the Micronaut BOM.</description>
 

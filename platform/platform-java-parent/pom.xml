@@ -4,7 +4,7 @@
 
   <groupId>io.github.cnewbywa.platform</groupId>
   <artifactId>platform-java-parent</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1-SNAPSHOT</version>
   <packaging>pom</packaging>
   <description>Framework-neutral Java build defaults and quality checks.</description>
 
