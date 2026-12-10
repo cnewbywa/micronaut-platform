@@ -17,6 +17,7 @@ jobs:
       pull-requests: write
     outputs:
       released: ${{ steps.release.outputs.release_created }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
       - id: release
         uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
@@ -28,3 +29,6 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/publish-libraries.yml
+    with:
+      # The tagged commit: a newer push may have started this run.
+      ref: ${{ needs.release-please.outputs.sha }}

@@ -33,22 +33,22 @@
       <dependency>
         <groupId>io.github.cnewbywa.platform</groupId>
         <artifactId>platform-starter-core</artifactId>
-        <version>0.1.0-SNAPSHOT</version> <!-- x-release-please-version -->
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.cnewbywa.platform</groupId>
         <artifactId>platform-starter-security</artifactId>
-        <version>0.1.0-SNAPSHOT</version> <!-- x-release-please-version -->
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.cnewbywa.platform</groupId>
         <artifactId>platform-starter-data</artifactId>
-        <version>0.1.0-SNAPSHOT</version> <!-- x-release-please-version -->
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.github.cnewbywa.platform</groupId>
         <artifactId>platform-test</artifactId>
-        <version>0.1.0-SNAPSHOT</version> <!-- x-release-please-version -->
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>io.soabase.record-builder</groupId>
