@@ -32,6 +32,8 @@ tasks:
     cmds:
       - bash scripts/test-dev.sh
       - bash scripts/test-new-service.sh
+      - bash scripts/test-check-release-versions.sh
+      - bash scripts/check-release-versions.sh
       - bash scripts/check-versions.sh
 
   image:
