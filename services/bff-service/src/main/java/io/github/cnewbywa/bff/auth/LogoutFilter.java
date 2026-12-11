@@ -1,6 +1,8 @@
 package io.github.cnewbywa.bff.auth;
 
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.order.Ordered;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
@@ -23,22 +25,28 @@ import org.slf4j.LoggerFactory;
 
 /**
  * What a logout needs besides the framework deleting the session. First the identity provider ends
- * its own session, or the next sign-in would go through without asking for anything. Then the
- * logout is recorded before it is answered: the framework deletes without waiting, and a request
- * still running would save the session again.
+ * its own session, or the next sign-in would go through without asking for anything; with no token
+ * left to do that with, the browser is sent to the provider's sign-out page. Then the logout is
+ * recorded before it is answered: the framework deletes without waiting, and a request still
+ * running would save the session again.
  */
 @ServerFilter("/logout")
 class LogoutFilter implements Ordered {
 
   private static final Logger LOG = LoggerFactory.getLogger(LogoutFilter.class);
   private static final String SESSION_ID = LogoutFilter.class.getName() + ".sessionId";
+  private static final String SIGN_OUT_PAGE = LogoutFilter.class.getName() + ".signOutPage";
 
   private final EndedSessions ended;
   private final TokenClient tokens;
 
-  LogoutFilter(EndedSessions ended, TokenClient tokens) {
+  private final String publicUrl;
+
+  LogoutFilter(
+      EndedSessions ended, TokenClient tokens, @Value("${bff.public-url}") String publicUrl) {
     this.ended = ended;
     this.tokens = tokens;
+    this.publicUrl = publicUrl;
   }
 
   // After the session has been loaded and the request let through.
@@ -60,7 +68,8 @@ class LogoutFilter implements Ordered {
             .get(HttpSessionFilter.SESSION_ATTRIBUTE, Session.class)
             .orElse(null);
     if (session == null) {
-      return null;
+      // It may only have expired here: the provider's session can outlive it.
+      return toSignOutPage(request);
     }
     request.setAttribute(SESSION_ID, session.getId());
     var refresh =
@@ -69,35 +78,56 @@ class LogoutFilter implements Ordered {
             .map(a -> SessionTokens.text(a, SessionTokens.REFRESH_TOKEN))
             .orElse(null);
     if (refresh == null) {
-      // The provider's session cannot be named. Refusing would only keep the person signed in here.
-      LOG.warn("Logging out without a refresh token: the provider's session stays");
-    } else {
-      try {
-        tokens.endSession(refresh);
-      } catch (TokenException e) {
-        LOG.warn("Could not end the session at the identity provider", e);
-        return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
-      }
+      return toSignOutPage(request);
+    }
+    try {
+      tokens.endSession(refresh);
+    } catch (TokenException e) {
+      LOG.warn("Could not end the session at the identity provider", e);
+      return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
     }
     return null;
+  }
+
+  private @Nullable MutableHttpResponse<?> toSignOutPage(HttpRequest<?> request) {
+    try {
+      request.setAttribute(SIGN_OUT_PAGE, tokens.signOutPage(publicUrl + "/"));
+      return null;
+    } catch (TokenException e) {
+      LOG.warn("Could not find the identity provider's sign-out page", e);
+      return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
+    }
   }
 
   @ResponseFilter
   CompletionStage<MutableHttpResponse<?>> record(
       HttpRequest<?> request, MutableHttpResponse<?> response) {
     var id = request.getAttribute(SESSION_ID, String.class).orElse(null);
-    if (id == null || response.code() >= HttpStatus.BAD_REQUEST.getCode()) {
+    if (response.code() >= HttpStatus.BAD_REQUEST.getCode()) {
       return CompletableFuture.completedFuture(response);
+    }
+    if (id == null) {
+      return CompletableFuture.completedFuture(answer(request, response));
     }
     return ended
         .end(id)
         .handle((done, failure) -> {
           if (failure == null) {
-            return response;
+            return answer(request, response);
           }
           // Not a success: the person must not believe they are signed out.
           LOG.warn("Could not record the logout", failure);
           return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
         });
+  }
+
+  private static MutableHttpResponse<?> answer(
+      HttpRequest<?> request, MutableHttpResponse<?> response) {
+    var page = request.getAttribute(SIGN_OUT_PAGE, String.class).orElse(null);
+    if (page == null) {
+      return response;
+    }
+    response.getHeaders().remove(HttpHeaders.LOCATION);
+    return response.status(HttpStatus.OK).body(new SignedOut(page));
   }
 }

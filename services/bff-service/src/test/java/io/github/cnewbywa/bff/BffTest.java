@@ -463,6 +463,20 @@ class BffTest implements TestPropertyProvider {
     }
   }
 
+  private static void assertRedirected(HttpResponse<String> out) {
+    assertThat(out.statusCode()).as(out.body()).isBetween(300, 399);
+    assertThat(out.headers().firstValue("Location")).isPresent();
+    assertThat(out.body()).doesNotContain("endSessionUrl");
+  }
+
+  private void assertSentToProvider(HttpResponse<String> out) {
+    assertThat(out.statusCode()).as(out.body()).isEqualTo(200);
+    assertThat(out.headers().firstValue("Location")).isEmpty();
+    assertThat(out.body())
+        .contains("\"endSessionUrl\":\"" + oidc.issuer() + "/end-session?client_id=platform-bff")
+        .contains("&post_logout_redirect_uri=https%3A%2F%2Fapp.localtest.me%2F\"");
+  }
+
   private HttpResponse<String> logOut(Browser browser) throws Exception {
     return browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
   }
@@ -475,7 +489,7 @@ class BffTest implements TestPropertyProvider {
       browser.signIn();
       assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(200);
 
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertRedirected(logOut(browser));
 
       assertThat(oidc.ended)
           .containsExactly(
@@ -526,7 +540,7 @@ class BffTest implements TestPropertyProvider {
     try (var browser = browser()) {
       browser.signIn();
 
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertSentToProvider(logOut(browser));
 
       assertThat(oidc.ended).isEmpty();
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
@@ -534,19 +548,40 @@ class BffTest implements TestPropertyProvider {
   }
 
   @Test
+  @DisplayName(
+      "the way back from the provider is the configured address, whatever the request says")
+  void returnAddressIsConfigured() throws Exception {
+    try (var browser = browser()) {
+      assertSentToProvider(
+          browser.send(
+              "POST",
+              "/logout",
+              "{}",
+              "X-CSRF",
+              "1",
+              "Content-Type",
+              "application/json",
+              "X-Forwarded-Host",
+              "elsewhere.example",
+              "X-Forwarded-Proto",
+              "http"));
+    }
+  }
+
+  @Test
   @DisplayName("logout without a session succeeds and asks nothing of the provider")
   void logoutWithoutSession() throws Exception {
     try (var browser = browser()) {
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertSentToProvider(logOut(browser));
       assertThat(oidc.ended).isEmpty();
 
       browser.signIn();
       var stolen = Objects.requireNonNull(browser.cookies.get("SESSION"));
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertRedirected(logOut(browser));
       oidc.ended.clear();
       browser.cookies.put("SESSION", stolen);
 
-      assertThat(logOut(browser).statusCode()).as("a repeated logout").isLessThan(400);
+      assertSentToProvider(logOut(browser)); // a repeated logout
       assertThat(oidc.ended).isEmpty();
     }
   }

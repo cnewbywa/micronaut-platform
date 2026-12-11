@@ -37,6 +37,14 @@ class LogoutWithoutEndSessionTest {
 
         assertThat(out.statusCode()).isEqualTo(503);
         assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(200);
+
+        // With no token to end it with, there is no sign-out page to send the browser to either.
+        try (var stranger = new Browser("http://localhost:" + server.getPort())) {
+          var nowhere =
+              stranger.send(
+                  "POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
+          assertThat(nowhere.statusCode()).isEqualTo(503);
+        }
       }
     }
   }
