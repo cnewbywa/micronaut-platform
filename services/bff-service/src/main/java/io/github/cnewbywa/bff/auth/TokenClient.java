@@ -81,12 +81,8 @@ class TokenClient {
    * keep allowing reuse), and answers success when the session is already gone.
    */
   void endSession(String refreshToken) {
-    var endpoint = discovery().endSessionEndpoint();
-    if (endpoint == null) {
-      throw new TokenException(
-          TokenException.Reason.UNAVAILABLE, "the identity provider names no end_session_endpoint");
-    }
-    var response = send(form(URI.create(endpoint), Map.of("refresh_token", refreshToken)));
+    var endpoint = URI.create(endSessionEndpoint());
+    var response = send(form(endpoint, Map.of("refresh_token", refreshToken)));
     var status = response.statusCode();
     if (status == 200 || status == 204) {
       return;
@@ -98,6 +94,27 @@ class TokenClient {
     }
     throw new TokenException(
         TokenException.Reason.UNAVAILABLE, "the identity provider answered " + status);
+  }
+
+  /**
+   * The provider's own sign-out page, for when there is no token to end its session with. The
+   * browser carries the provider's cookie there, and the provider asks the person to confirm.
+   */
+  String signOutPage(String returnTo) {
+    return endSessionEndpoint()
+        + "?client_id="
+        + encode(clientId)
+        + "&post_logout_redirect_uri="
+        + encode(returnTo);
+  }
+
+  private String endSessionEndpoint() {
+    var endpoint = discovery().endSessionEndpoint();
+    if (endpoint == null) {
+      throw new TokenException(
+          TokenException.Reason.UNAVAILABLE, "the identity provider names no end_session_endpoint");
+    }
+    return endpoint;
   }
 
   private @Nullable String errorCode(String body) {

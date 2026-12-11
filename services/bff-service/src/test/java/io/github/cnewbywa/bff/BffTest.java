@@ -463,6 +463,14 @@ class BffTest implements TestPropertyProvider {
     }
   }
 
+  private void assertSentToProvider(HttpResponse<String> out) {
+    assertThat(out.statusCode()).as(out.body()).isEqualTo(200);
+    assertThat(out.headers().firstValue("Location")).isEmpty();
+    assertThat(out.body())
+        .contains("\"endSessionUrl\":\"" + oidc.issuer() + "/end-session?client_id=platform-bff")
+        .contains("&post_logout_redirect_uri=http%3A%2F%2Flocalhost");
+  }
+
   private HttpResponse<String> logOut(Browser browser) throws Exception {
     return browser.send("POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
   }
@@ -526,7 +534,7 @@ class BffTest implements TestPropertyProvider {
     try (var browser = browser()) {
       browser.signIn();
 
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertSentToProvider(logOut(browser));
 
       assertThat(oidc.ended).isEmpty();
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
@@ -537,7 +545,7 @@ class BffTest implements TestPropertyProvider {
   @DisplayName("logout without a session succeeds and asks nothing of the provider")
   void logoutWithoutSession() throws Exception {
     try (var browser = browser()) {
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertSentToProvider(logOut(browser));
       assertThat(oidc.ended).isEmpty();
 
       browser.signIn();
@@ -546,7 +554,7 @@ class BffTest implements TestPropertyProvider {
       oidc.ended.clear();
       browser.cookies.put("SESSION", stolen);
 
-      assertThat(logOut(browser).statusCode()).as("a repeated logout").isLessThan(400);
+      assertSentToProvider(logOut(browser)); // a repeated logout
       assertThat(oidc.ended).isEmpty();
     }
   }
