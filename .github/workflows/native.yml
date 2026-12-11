@@ -15,4 +15,4 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: cnewbywa/.github/.github/workflows/native-build.yml@main
+    uses: cnewbywa/.github/.github/workflows/native-build.yml@ci/retry-maven-downloads-in-workflows
