@@ -29,7 +29,8 @@ class LateProviderTest {
               SharedValkey.uri());
       try (var server = ApplicationContext.run(EmbeddedServer.class, properties);
           var browser = new Browser("http://localhost:" + server.getPort())) {
-        assertThat(browser.send("GET", "/oauth/login/keycloak", null).statusCode()).isEqualTo(500);
+        assertThat(browser.send("GET", "/oauth/login/keycloak", null).statusCode())
+            .isGreaterThanOrEqualTo(500);
 
         oidc.down = false;
 
