@@ -37,6 +37,12 @@ jobs:
       sonar-project-key: cnewbywa_micronaut-platform
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+  # The smoke set against a stack with this pull request's services.
+  system-tests:
+    if: github.event_name == 'pull_request'
+    uses: cnewbywa/.github/.github/workflows/system-tests.yml@main
+    with:
+      build: services
   codeql:
     permissions:
       contents: read
