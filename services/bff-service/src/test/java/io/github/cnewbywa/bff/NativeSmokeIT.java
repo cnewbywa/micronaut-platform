@@ -94,6 +94,10 @@ class NativeSmokeIT {
             .containsExactly("refresh-2");
         browser.cookies.put("SESSION", stolen);
         assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+        var again =
+            browser.send(
+                "POST", "/logout", "{}", "X-CSRF", "1", "Content-Type", "application/json");
+        assertThat(again.body()).contains("endSessionUrl", "/end-session?client_id=platform-bff");
         assertThat(runHealthcheck(port)).isZero();
       } finally {
         process.destroy();

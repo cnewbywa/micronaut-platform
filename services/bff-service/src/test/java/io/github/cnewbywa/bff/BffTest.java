@@ -463,12 +463,18 @@ class BffTest implements TestPropertyProvider {
     }
   }
 
+  private static void assertRedirected(HttpResponse<String> out) {
+    assertThat(out.statusCode()).as(out.body()).isBetween(300, 399);
+    assertThat(out.headers().firstValue("Location")).isPresent();
+    assertThat(out.body()).doesNotContain("endSessionUrl");
+  }
+
   private void assertSentToProvider(HttpResponse<String> out) {
     assertThat(out.statusCode()).as(out.body()).isEqualTo(200);
     assertThat(out.headers().firstValue("Location")).isEmpty();
     assertThat(out.body())
         .contains("\"endSessionUrl\":\"" + oidc.issuer() + "/end-session?client_id=platform-bff")
-        .contains("&post_logout_redirect_uri=http%3A%2F%2Flocalhost");
+        .containsPattern("&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A\\d+%2F\"");
   }
 
   private HttpResponse<String> logOut(Browser browser) throws Exception {
@@ -483,7 +489,7 @@ class BffTest implements TestPropertyProvider {
       browser.signIn();
       assertThat(browser.send("GET", "/api/accounts/me", null).statusCode()).isEqualTo(200);
 
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertRedirected(logOut(browser));
 
       assertThat(oidc.ended)
           .containsExactly(
@@ -550,7 +556,7 @@ class BffTest implements TestPropertyProvider {
 
       browser.signIn();
       var stolen = Objects.requireNonNull(browser.cookies.get("SESSION"));
-      assertThat(logOut(browser).statusCode()).isLessThan(400);
+      assertRedirected(logOut(browser));
       oidc.ended.clear();
       browser.cookies.put("SESSION", stolen);
 
