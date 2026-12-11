@@ -36,6 +36,7 @@ final class FakeOidc implements AutoCloseable {
   volatile int endStatus = 204;
   volatile boolean withoutRefreshToken;
   volatile boolean withoutEndSession; // set before the first discovery: the BFF remembers it
+  volatile boolean down; // discovery answers 503, as a provider that is still starting
   volatile String endError = "";
   volatile int lifetimeSeconds = 300;
   volatile int refreshStatus = 200;
@@ -57,7 +58,9 @@ final class FakeOidc implements AutoCloseable {
       throw new IllegalStateException(e);
     }
     issuer = "http://127.0.0.1:" + server.getAddress().getPort();
-    server.createContext("/.well-known/openid-configuration", x -> json(x, 200, discovery()));
+    server.createContext(
+        "/.well-known/openid-configuration",
+        x -> json(x, down ? 503 : 200, down ? "{}" : discovery()));
     server.createContext("/jwks", x -> json(x, 200, new JWKSet(key.toPublicJWK()).toString()));
     server.createContext("/authorize", this::authorize);
     server.createContext("/token", this::token);
