@@ -474,7 +474,7 @@ class BffTest implements TestPropertyProvider {
     assertThat(out.headers().firstValue("Location")).isEmpty();
     assertThat(out.body())
         .contains("\"endSessionUrl\":\"" + oidc.issuer() + "/end-session?client_id=platform-bff")
-        .containsPattern("&post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A\\d+%2F\"");
+        .contains("&post_logout_redirect_uri=https%3A%2F%2Fapp.localtest.me%2F\"");
   }
 
   private HttpResponse<String> logOut(Browser browser) throws Exception {
@@ -544,6 +544,27 @@ class BffTest implements TestPropertyProvider {
 
       assertThat(oidc.ended).isEmpty();
       assertThat(browser.send("GET", "/api/session", null).statusCode()).isEqualTo(401);
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "the way back from the provider is the configured address, whatever the request says")
+  void returnAddressIsConfigured() throws Exception {
+    try (var browser = browser()) {
+      assertSentToProvider(
+          browser.send(
+              "POST",
+              "/logout",
+              "{}",
+              "X-CSRF",
+              "1",
+              "Content-Type",
+              "application/json",
+              "X-Forwarded-Host",
+              "elsewhere.example",
+              "X-Forwarded-Proto",
+              "http"));
     }
   }
 

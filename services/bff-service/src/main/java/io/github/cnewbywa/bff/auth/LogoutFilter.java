@@ -1,5 +1,6 @@
 package io.github.cnewbywa.bff.auth;
 
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.order.Ordered;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
@@ -10,7 +11,6 @@ import io.micronaut.http.annotation.RequestFilter;
 import io.micronaut.http.annotation.ResponseFilter;
 import io.micronaut.http.annotation.ServerFilter;
 import io.micronaut.http.filter.ServerFilterPhase;
-import io.micronaut.http.server.util.HttpHostResolver;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.authentication.Authentication;
@@ -40,12 +40,13 @@ class LogoutFilter implements Ordered {
   private final EndedSessions ended;
   private final TokenClient tokens;
 
-  private final HttpHostResolver hosts;
+  private final String publicUrl;
 
-  LogoutFilter(EndedSessions ended, TokenClient tokens, HttpHostResolver hosts) {
+  LogoutFilter(
+      EndedSessions ended, TokenClient tokens, @Value("${bff.public-url}") String publicUrl) {
     this.ended = ended;
     this.tokens = tokens;
-    this.hosts = hosts;
+    this.publicUrl = publicUrl;
   }
 
   // After the session has been loaded and the request let through.
@@ -90,7 +91,7 @@ class LogoutFilter implements Ordered {
 
   private @Nullable MutableHttpResponse<?> toSignOutPage(HttpRequest<?> request) {
     try {
-      request.setAttribute(SIGN_OUT_PAGE, tokens.signOutPage(hosts.resolve(request) + "/"));
+      request.setAttribute(SIGN_OUT_PAGE, tokens.signOutPage(publicUrl + "/"));
       return null;
     } catch (TokenException e) {
       LOG.warn("Could not find the identity provider's sign-out page", e);

@@ -34,7 +34,7 @@ class LogoutFilterTest {
     var tokens =
         new TokenClient(
             ObjectMapper.getDefault(), "http://unused.invalid", "platform-bff", "none", "platform");
-    return new LogoutFilter(endingWith(end), tokens, r -> "http://unused.invalid")
+    return new LogoutFilter(endingWith(end), tokens, "http://unused.invalid")
         .record(request, HttpResponse.ok())
         .toCompletableFuture();
   }
