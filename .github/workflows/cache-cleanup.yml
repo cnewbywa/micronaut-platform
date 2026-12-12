@@ -1,0 +1,22 @@
+name: Cache cleanup
+# The Actions cache is limited to 10 GB, and this repository comes close to it.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only list what would be deleted
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  clean:
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    uses: cnewbywa/.github/.github/workflows/cache-cleanup.yml@main
+    with:
+      dry-run: ${{ inputs.dry-run == true }}
